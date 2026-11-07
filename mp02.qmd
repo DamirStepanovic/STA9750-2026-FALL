@@ -1,5 +1,1768 @@
 ---
-title: "Mini-Project Placeholder"
+title: "STA 9750 Mini-Project #02"
+subtitle: "Identifying Environmentally Responsible U.S. Public Transit Systems"
+author: "Damir Stepanovic"
+date: "November 6, 2026"
+format:
+  html:
+    theme: flatly
+    toc: true
+    toc-location: right
+    toc-title: "Chapters"
+    toc-depth: 3
+    toc-expand: false
+    page-layout: article
+    code-tools: true
+    code-fold: show
+    code-summary: "Code"
+    code-overflow: wrap
+    include-in-header:
+      - text: |
+          <style>
+          
+          :root {
+            --sta-ink:#333e47;
+            --sta-muted:#6c7883;
+            --sta-accent:#b44b5a;
+            --sta-rule:#dce1e6;
+            --sta-blue:#416f9b;
+            --sta-teal:#368b77;
+            --sta-coral:#c96c58;
+            --sta-soft:#f6f8fa;
+          }
+          html, body {background: #fff !important;}
+          body {max-width:none !important; margin:0 !important; padding:0 !important;}
+          body {font-family: Lato, "Open Sans", "Segoe UI", Arial, sans-serif !important;
+                color:var(--sta-ink); line-height:1.68; font-size:16px;}
+          #quarto-content {background:#fff;}
+          #quarto-content.page-layout-article, #quarto-content.page-layout-custom {--bs-body-bg:#fff;}
+          main.content, #quarto-document-content {
+            max-width: 930px; margin-right:auto; margin-left:auto;
+          }
+          #quarto-document-content::before {
+            content:"STA 9750 Submission Material"; display:block;
+            font-size:15px; letter-spacing:.01em; font-weight:400;
+            color:#b9bfc5; margin:28px 0 28px 0;
+          }
+          #title-block-header, header.quarto-title-block.default {
+            position:relative; background:#fff; border:1px solid #dfe3e7;
+            border-left:5px solid var(--sta-accent); border-radius:10px;
+            padding:22px 25px 24px 26px; margin:0 0 27px;
+            box-shadow:none; text-align:left !important;
+          }
+          #title-block-header .quarto-title, .quarto-title-block .quarto-title {
+            margin:0;
+          }
+          #title-block-header h1.title, h1.title {
+            font-family: Lato, "Segoe UI", sans-serif;
+            margin:0 0 14px; padding:0 74px 7px 0;
+            font-size:27px !important; line-height:1.25;
+            font-weight:700 !important; color:#303941;
+            border-bottom:1px solid var(--sta-rule);
+            letter-spacing:-.35px;
+          }
+          #title-block-header p.subtitle, .quarto-title .subtitle {
+            text-align:left !important;
+            color:#758492; font-size:17px !important; font-weight:400;
+            line-height:1.42; margin:16px 0 20px;
+          }
+          #title-block-header .quarto-title-meta {
+            display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+            gap:26px; padding:0; margin-top:14px;
+          }
+          #title-block-header .quarto-title-meta-heading {
+            color:#5c6670 !important; font-size:11px !important;
+            text-transform:uppercase; letter-spacing:.018em; font-weight:600;
+            margin-bottom:2px;
+          }
+          #title-block-header .quarto-title-meta-contents,
+          #title-block-header .quarto-title-meta-contents p {
+            color:var(--sta-ink); font-size:13px !important;
+            font-weight:400; margin-bottom:0; line-height:1.35; text-align:left;
+          }
+          #title-block-header .quarto-title-meta-contents a {color:var(--sta-ink);}
+          .quarto-title-block .quarto-title .quarto-title-meta, .quarto-title-meta {max-width:750px;}
+          .code-tools-menu, .quarto-code-tools, .quarto-title-block .quarto-title .quarto-code-tools {
+            color:var(--sta-ink); font-size:12px; font-weight:700;
+          }
+          /* Precisely ruled charcoal headings as in the MP01 handout. */
+          #quarto-document-content h1:not(.title),
+          #quarto-document-content h2,
+          #quarto-document-content h3 {
+            color:#374149; font-family:Lato, "Segoe UI", Arial, sans-serif;
+            font-weight:700; letter-spacing:-.2px; line-height:1.27;
+            padding-bottom:7px; border-bottom:1px solid var(--sta-rule);
+          }
+          #quarto-document-content h1:not(.title) {
+            font-size:26px; margin:33px 0 16px;
+          }
+          #quarto-document-content h2 {
+            font-size:21px; margin:30px 0 12px;
+          }
+          #quarto-document-content h3 {
+            font-size:18px; margin:24px 0 11px;
+          }
+          #quarto-document-content p {margin-top:0; margin-bottom:15px;}
+          #quarto-document-content b, #quarto-document-content strong {font-weight:700;}
+          #quarto-document-content a {color:var(--sta-blue); text-decoration:none;}
+          #quarto-document-content a:hover {text-decoration:underline;}
+          /* Source code: small blue/purple syntax, lightly outlined box, collapse control. */
+          .cell {margin:13px 0 18px;}
+          .cell details.code-fold, details.code-fold {
+            background:transparent; border:0; padding:0; margin:8px 0 13px;
+          }
+          .cell details.code-fold>summary, details.code-fold>summary {
+            color:#3c464e; font-size:13px; font-weight:600;
+            cursor:pointer; margin-bottom:6px; padding-left:1px;
+          }
+          .cell pre, pre.sourceCode, .sourceCode pre, .cell-code {
+            background:#fcfdfe !important; border:1px solid #e0e5ea !important;
+            border-radius:6px; box-shadow:none !important;
+            font-size:12px; line-height:1.45;
+            padding:12px 13px;
+          }
+          .cell pre code, pre.sourceCode code, code.sourceCode {font-family:"DejaVu Sans Mono", Consolas, monospace;font-size:12px;}
+          #quarto-document-content :not(pre)>code {
+            color:#7753a1; background:transparent; padding:0 2px;
+            font-size:.9em;
+          }
+          .code-annotation-gutter, .code-copy-button {color:#8194a3;}
+          /* Table formatting mirrors MP01's restrained gray, zebra-striped gt tables. */
+          #quarto-document-content table, table.table {
+            font-size:13px; line-height:1.45; color:#3e474e;
+            border-collapse:collapse; margin:13px auto 16px;
+            width:auto; max-width:100%;
+          }
+          #quarto-document-content thead th,
+          #quarto-document-content table.table thead th {
+            color:#3b444d; font-weight:700; font-size:12.5px;
+            background:#fff; border-bottom:1px solid #c5ccd2;
+            padding:8px 9px; vertical-align:middle;
+          }
+          #quarto-document-content table tbody td,
+          #quarto-document-content table.table tbody td {
+            border-bottom:1px solid #e1e5e9; padding:7px 9px;
+          }
+          #quarto-document-content table.table-striped>tbody>tr:nth-of-type(odd)>* {
+            --bs-table-bg-type:#f5f6f7; background:#f5f6f7;
+          }
+          #quarto-document-content .table-hover tbody tr:hover {background:#eff4f7;}
+          #quarto-document-content caption,
+          #quarto-document-content .table-caption {
+            caption-side:top; font-weight:600; color:#4b5660;
+            text-align:center; margin:0 0 5px; font-size:14px;
+          }
+          #quarto-document-content figure, .quarto-figure {margin:20px auto 20px;}
+          #quarto-document-content figcaption, .figure-caption,
+          #quarto-document-content .quarto-figure-caption {
+            font-size:12px; color:#66737e; line-height:1.45;
+          }
+          #quarto-document-content img {max-width:100%;height:auto;}
+          /* Calm, non-flashy notes, as in a formal mini-project submission. */
+          #quarto-document-content .callout {
+            border-radius:6px; border-left:4px solid #9fb4c2;
+            background:#f7fafc; margin:15px 0;
+          }
+          #quarto-document-content blockquote {
+            border-left:3px solid #cad5df; padding-left:13px;
+            color:#586975; font-size:.96em;
+          }
+          @media (max-width:740px) {
+            #quarto-document-content,main.content {padding-left:14px;padding-right:14px;}
+            #title-block-header {padding:19px 18px 20px;}
+            #title-block-header h1.title {font-size:22px !important;}
+            #title-block-header p.subtitle {font-size:15px !important;}
+            #title-block-header .quarto-title-meta {gap:14px;}
+            #quarto-document-content h1:not(.title) {font-size:24px;}
+            #quarto-document-content h2 {font-size:20px;}
+          }
+          @media print {
+            body {font-size:10.3pt; line-height:1.6; print-color-adjust:exact;-webkit-print-color-adjust:exact;}
+            #quarto-document-content::before {margin-top:8px;}
+            #title-block-header {break-inside:avoid;}
+            .cell, .quarto-figure, table {break-inside:avoid;}
+            main.content {max-width:none;}
+          }
+          
+          /* Right-side clickable table of contents (desktop) */
+          #quarto-margin-sidebar, #TOC {
+            font-family: Lato, "Open Sans", "Segoe UI", Arial, sans-serif;
+          }
+          #quarto-margin-sidebar #TOC {
+            font-size: 13px;
+            line-height: 1.48;
+          }
+          #quarto-margin-sidebar #TOC .toc-title,
+          #quarto-margin-sidebar .toc-title {
+            font-size: 13px;
+            font-weight: 700;
+            color: #38434d;
+            margin-bottom: 10px;
+          }
+          #quarto-margin-sidebar #TOC a {
+            color: #60707d;
+            text-decoration: none;
+            transition: color .12s ease;
+          }
+          #quarto-margin-sidebar #TOC a:hover { color: #416f9b; }
+          #quarto-margin-sidebar #TOC a.active,
+          #quarto-margin-sidebar #TOC .active > a {
+            color: #a13e50;
+            font-weight: 700;
+          }
+          /* The table of contents remains native Quarto UI and collapses on mobile. */
+          
+          
+          
+          /* Accessible, compact chapter accordion in the right-side table of contents */
+          #quarto-margin-sidebar nav#TOC,
+          nav#TOC.mp02-accordion-ready {
+            box-sizing: border-box;
+            border: 1px solid #e2e8ee !important;
+            border-radius: 11px;
+            background: #fff;
+            box-shadow: 0 4px 20px rgba(48, 62, 80, 0.06);
+            padding: 13px 11px !important;
+            font-family: Lato, 'Segoe UI', Arial, sans-serif;
+            font-size: 13px;
+            line-height: 1.45;
+            max-height: calc(100vh - 52px);
+            overflow-y: auto;
+            overflow-x: hidden;
+            scrollbar-width: thin;
+          }
+          #TOC .mp02-toc-header {
+            display:flex;
+            align-items:center;
+            justify-content:space-between;
+            gap:8px;
+            margin:0 2px 8px;
+            padding:1px 2px 10px;
+            border-bottom:1px solid #e6ebf0;
+          }
+          #TOC .mp02-toc-header #toc-title,
+          #TOC .mp02-toc-header .toc-title {
+            margin:0 !important;
+            padding:0 !important;
+            border:0 !important;
+            font-size:12px !important;
+            text-transform:uppercase;
+            letter-spacing:0.07em;
+            font-weight:750;
+            line-height:1.4;
+            color:#47515e;
+          }
+          #TOC .mp02-toc-visibility {
+            display:inline-flex;
+            align-items:center;
+            gap:4px;
+            border:0;
+            background:#f3f6f9;
+            color:#416f9b;
+            border-radius:5px;
+            padding:4px 7px;
+            font:600 11px Lato, 'Segoe UI', Arial, sans-serif;
+            white-space:nowrap;
+            cursor:pointer;
+          }
+          #TOC .mp02-toc-visibility:hover { background:#eaf1f7; }
+          #TOC.mp02-accordion-ready > ul,
+          #TOC.mp02-accordion-ready ul {
+            list-style:none !important;
+          }
+          #TOC.mp02-accordion-ready > ul {
+            padding:0 !important;
+            margin:0 !important;
+          }
+          #TOC.mp02-accordion-ready li {
+            list-style:none !important;
+            position:relative;
+            margin:0 !important;
+            padding:0 !important;
+            background:transparent !important;
+          }
+          #TOC.mp02-accordion-ready > ul > li {
+            margin:3px 0 !important;
+          }
+          #TOC.mp02-accordion-ready li > a {
+            display:block;
+            padding:7px 8px !important;
+            line-height:1.40;
+            color:#546371 !important;
+            font-size:12.5px;
+            text-decoration:none !important;
+            font-weight:500;
+            border-radius:6px;
+            overflow-wrap:break-word;
+          }
+          #TOC.mp02-accordion-ready > ul > li > a {
+            font-weight:650;
+            font-size:13px;
+            color:#344350 !important;
+          }
+          #TOC.mp02-accordion-ready li.mp02-has-children > a {
+            padding-left:31px !important;
+          }
+          #TOC.mp02-accordion-ready li:not(.mp02-has-children) > a {
+            padding-left:10px !important;
+          }
+          #TOC.mp02-accordion-ready li > a:hover {
+            background:#f2f6f9 !important;
+            color:#345e83 !important;
+          }
+          #TOC.mp02-accordion-ready li > a.active,
+          #TOC.mp02-accordion-ready li.active > a {
+            color:#9f4053 !important;
+            background:#f9f1f3 !important;
+            font-weight:700;
+          }
+          #TOC.mp02-accordion-ready button.mp02-chapter-toggle {
+            position:absolute;
+            z-index:2;
+            top:5px;
+            left:4px;
+            display:flex;
+            align-items:center;
+            justify-content:center;
+            border:0 !important;
+            border-radius:5px;
+            padding:0 !important;
+            margin:0 !important;
+            width:24px;
+            height:25px;
+            background:transparent !important;
+            color:#6a7b89;
+            appearance:none;
+            -webkit-appearance:none;
+            cursor:pointer;
+            box-shadow:none !important;
+          }
+          #TOC.mp02-accordion-ready button.mp02-chapter-toggle:hover,
+          #TOC.mp02-accordion-ready button.mp02-chapter-toggle:focus-visible {
+            color:#355c7c;
+            background:#eaf1f7 !important;
+          }
+          #TOC.mp02-accordion-ready button.mp02-chapter-toggle svg {
+            display:block;
+            width:15px;
+            height:15px;
+            transition:transform .17s ease;
+            flex:none;
+          }
+          #TOC.mp02-accordion-ready button.mp02-chapter-toggle[aria-expanded='true'] svg {
+            transform:rotate(90deg);
+          }
+          #TOC.mp02-accordion-ready button:focus-visible,
+          #TOC.mp02-accordion-ready a:focus-visible {
+            outline:2px solid #416f9b !important;
+            outline-offset:2px;
+          }
+          #TOC.mp02-accordion-ready li > ul {
+            margin:1px 0 5px 17px !important;
+            border-left:1px solid #e4eaf0;
+            padding:0 0 0 7px !important;
+            overflow:hidden;
+          }
+          #TOC.mp02-accordion-ready li > ul.mp02-chapter-closed { display:none !important; }
+          #TOC.mp02-accordion-ready li > ul.mp02-chapter-open {
+            display:block !important;
+            visibility:visible !important;
+            height:auto !important;
+            opacity:1 !important;
+          }
+          #TOC.mp02-accordion-ready li > ul li > a {
+            font-size:12px;
+            font-weight:450;
+            padding-top:5px !important;
+            padding-bottom:5px !important;
+          }
+          #TOC.mp02-accordion-ready.mp02-toc-hidden > ul { display:none !important; }
+          @media print {
+            #quarto-margin-sidebar nav#TOC {display:none !important;}
+          }
+          
+          </style>
+    embed-resources: true
+    smooth-scroll: true
+    fig-align: center
+    fig-dpi: 150
+    fig-width: 9
+    tbl-cap-location: top
+execute:
+  echo: true
+  warning: false
+  message: false
 ---
+```{r}
+#| label: setup
+#| code-summary: "Packages and helpers"
+#| echo: false
+library(tidyverse)
+library(stringr)
+library(httr2)
+library(rvest)
+library(fs)
+library(readxl)
+library(scales)
+library(ggrepel)
 
-This is a placeholder for STA9750 Mini-Project 2. Check back soon for more!
+# Small formatting helpers for inline answers and tables
+fmt_num <- function(x, digits = 0) comma(x, accuracy = 10^-digits)
+fmt_dol <- function(x) dollar(x, accuracy = 0.01)
+fmt_short <- label_number(accuracy = 0.1, scale_cut = cut_short_scale()) # 1.2M, 3.4B
+
+# Display only: keep the public-facing name after "dba:" when present.
+# All data, keys, joins, rankings, and emissions calculations remain unchanged.
+display_agency <- function(x) {
+  stringr::str_trim(stringr::str_replace(
+    as.character(x),
+    stringr::regex("^.*\\bdba\\s*:?\\s*", ignore_case = TRUE),
+    ""
+  ))
+}
+
+# Table helper built on knitr::kable (gt is not used because its sass
+# dependency is blocked on this machine). Quarto's Bootstrap theme styles
+# tables with class "table", so these render publication-clean.
+nice_table <- function(df, title, source, col_names = names(df), escape = TRUE) {
+  # Edit only the *displayed copy* of agency-name fields in formatted tables.
+  agency_fields <- intersect(c("agency", "AGENCY", "Agency", "Agency Name"), names(df))
+  for (field in agency_fields) df[[field]] <- display_agency(df[[field]])
+  # right-align numbers, including ones already formatted as text ($1.2K, 3.4M)
+  looks_num <- \(col) is.numeric(col) ||
+    all(str_detect(col, "^[$-]?[0-9.,]+[KMBT]?$|>[$-]?[0-9.,]+<"), na.rm = TRUE)
+  align <- if_else(map_lgl(df, looks_num), "r", "l")
+  tbl <- knitr::kable(df, format = "html", caption = title,
+                      col.names = col_names, align = align, escape = escape,
+                      table.attr = 'class="table table-striped table-hover table-sm"')
+  knitr::asis_output(paste0(
+    tbl,
+    '\n<p style="font-size:0.85em;color:#666;margin-top:-0.5em;">', source, "</p>\n"
+  ))
+}
+
+# Shade a numeric column green (darker = lower/better) for HTML tables
+shade_green <- function(x, digits = 3) {
+  pal <- col_numeric(c("#316e7a", "#dbeced"), domain = range(x))
+  txt <- if_else(x < mean(range(x)), "white", "black")
+  sprintf('<span style="display:block;background:%s;color:%s;padding:2px 6px;">%s</span>',
+          pal(x), txt, number(x, accuracy = 10^-digits))
+}
+
+theme_gta <- function() {
+  theme_minimal(base_size = 12, base_family = "Lato") +
+    theme(
+      plot.title         = element_text(face = "bold", color = "#303a42"),
+      plot.subtitle      = element_text(color = "#61717f"),
+      plot.caption       = element_text(color = "#61717f", hjust = 0),
+      panel.grid.major   = element_line(color = "#e5ebf0", linewidth = 0.3),
+      panel.grid.minor   = element_blank(),
+      plot.background    = element_rect(fill = "white", color = NA),
+      plot.title.position = "plot",
+      plot.margin = margin(12, 10, 12, 10),
+      legend.position    = "bottom"
+    )
+}
+```
+
+
+# Introduction
+
+The Green Transit Alliance (GTA) is presented in the mini-project 02 as an organization recognizing U.S. public transit agencies that provide transportation with relatively low estimated carbon dioxide (CO₂) emissions. The goal is to compare agencies fairly, highlight lower-emission service, and show how both the amount of service provided and the electricity used to power it affect environmental performance. 
+
+# Data Acquisition
+
+## Task 1a:  Data Acquisition - State Electricity Profiles
+
+[EIA State Electricity Profiles](https://www.eia.gov/electricity/state/) supply the average retail electricity price, the primary generation source, annual net generation, and the pounds of CO₂ emitted per megawatt-hour (MWh) of electricity generated. 
+
+```{r}
+#| label: eia-sep
+get_eia_sep <- function(state, abbr) {
+  state_formatted <- str_to_lower(state) |> str_replace_all("\\s", "")
+
+  dir_name  <- fs::path("data", "mp02")
+  file_name <- fs::path(dir_name, state_formatted)
+  fs::dir_create(dir_name, recurse = TRUE)
+
+  # A cached page with no <table> is an error/block page from an earlier
+  # failed run: delete it so it gets downloaded again
+  has_table <- \(html) !inherits(html_element(html, "table"), "xml_missing")
+  if (fs::file_exists(file_name) && !has_table(read_html(file_name))) {
+    fs::file_delete(file_name)
+  }
+
+  if (!fs::file_exists(file_name)) {
+    RESPONSE <- request("https://www.eia.gov") |>
+      req_url_path("electricity", "state", state_formatted) |>
+      req_headers(`User-Agent` = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:149.0) Gecko/20100101 Firefox/149.0") |>
+      # EIA throttles bursts with 403s: pace requests and treat 403 as retryable
+      req_throttle(capacity = 1, fill_time_s = 3) |>
+      req_retry(max_tries = 6,
+                is_transient = \(resp) resp_status(resp) %in% c(403, 429, 503),
+                backoff = \(i) 15 * i) |>
+      req_error(is_error = \(resp) FALSE) |>
+      req_perform()
+
+    if (resp_status(RESPONSE) != 200) {
+      stop("EIA returned HTTP ", resp_status(RESPONSE), " for ", state,
+           ". Wait a few minutes and render again; finished states are cached.")
+    }
+    # EIA can answer 200 with a block page, so check for the data table
+    # before caching; a failed download never leaves a bad file behind
+    if (!has_table(read_html(resp_body_string(RESPONSE)))) {
+      stop("EIA sent a page without the data table for ", state,
+           " (likely rate-limited). Wait 10-15 minutes and render again.")
+    }
+    writeBin(resp_body_raw(RESPONSE), file_name)
+  }
+
+  TABLE <- read_html(file_name) |>
+    html_element("table") |>
+    html_table() |>
+    mutate(Item = str_to_lower(Item))
+
+  if ("U.S. rank" %in% colnames(TABLE)) {
+    TABLE <- TABLE |> rename(Rank = `U.S. rank`)
+  }
+
+  CO2_MWh <- TABLE |>
+    filter(Item == "carbon dioxide (lbs/mwh)") |>
+    pull(Value) |> str_replace_all(",", "") |> as.numeric()
+
+  PRIMARY <- TABLE |>
+    filter(Item == "primary energy source") |>
+    pull(Rank)
+
+  RATE <- TABLE |>
+    filter(Item == "average retail price (cents/kwh)") |>
+    pull(Value) |> as.numeric()
+
+  GENERATION_MWh <- TABLE |>
+    filter(Item == "net generation (megawatthours)") |>
+    pull(Value) |> str_replace_all(",", "") |> as.numeric()
+
+  data.frame(
+    CO2_MWh               = CO2_MWh,
+    primary_source        = PRIMARY,
+    electricity_price_MWh = RATE * 10, # cents/kWh -> $/MWh
+    generation_MWh        = GENERATION_MWh,
+    state                 = state,
+    abbreviation          = abbr
+  )
+}
+
+EIA_SEP_REPORT <- map2(state.name, state.abb, get_eia_sep) |> list_rbind()
+```
+
+## Task 1b: Data Acquisition - NTD Energy Usage
+
+The [2025 NTD Energy Consumption file](https://www.transit.dot.gov/ntd/data-product/2025-annual-database-energy-consumption) describes reported fuel and electricity consumption by transit agency and service mode. The records are consolidated to the agency–mode level, and records without positive reported energy use are excluded. 
+
+```{r}
+#| label: ntd-energy
+load_ntd_energy <- function() {
+  DATA_DIR <- fs::path("data", "mp02")
+  fs::dir_create(DATA_DIR, recurse = TRUE)
+  NTD_ENERGY_FILE <- fs::path(DATA_DIR, "2025_ntd_energy.xlsx")
+
+  if (!fs::file_exists(NTD_ENERGY_FILE)) {
+    request("https://www.transit.dot.gov/") |>
+      req_url_path("sites", "fta.dot.gov", "files", "2026-09",
+                   "2025 Energy Consumption_260806.xlsx") |>
+      req_headers(`User-Agent` = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:149.0) Gecko/20100101 Firefox/149.0") |>
+      req_perform(NTD_ENERGY_FILE)
+  }
+
+  if (file.info(NTD_ENERGY_FILE)$size < 1e4) {
+    stop("Energy workbook missing or too small. Delete data/mp02/2025_ntd_energy.xlsx and retry.")
+  }
+
+  to_numeric_fill_0 <- function(x) {
+    x <- if_else(x == "-", NA_character_, as.character(x))
+    replace_na(suppressWarnings(as.numeric(x)), 0)
+  }
+
+  read_excel(NTD_ENERGY_FILE) |>
+    select(-any_of(c("Reporter Type", "Reporting Module", "Gallons of Other Fuel",
+                     "Other Fuel Description", "Bio-Diesel Description"))) |>
+    mutate(across(-c(`Agency Name`, Mode, TOS), to_numeric_fill_0)) |>
+    group_by(`NTD ID`, Mode, `Agency Name`) |>
+    summarize(across(where(is.numeric), ~sum(.x, na.rm = TRUE)), .groups = "drop") |>
+    # Preserve only agency-mode pairs with positive, reported fuel/energy use.
+    filter(if_any(matches("^(Gallons|Kilowatt hours|Kilograms) of "), ~.x > 0))
+}
+
+NTD_ENERGY <- load_ntd_energy()
+```
+
+## Task 1c: Data Acquisition - Service Provided
+
+The [2025 NTD service data](https://data.transportation.gov/Public-Transit/NTD-Annual-Data-View-Service-by-Mode-/4fir-qbim/about_data) provide ridership and passenger-distance information needed to interpret energy use relative to service delivered.
+
+```{r}
+#| label: ntd-service
+load_ntd_service <- function() {
+  DATA_DIR <- fs::path("data", "mp02")
+  fs::dir_create(DATA_DIR, recurse = TRUE)
+  NTD_SERVICE_FILE <- fs::path(DATA_DIR, "2025_ntd_service.csv")
+
+  if (!fs::file_exists(NTD_SERVICE_FILE)) {
+    request("https://data.transportation.gov/resource/4fir-qbim.csv") |>
+      req_url_query(`$query` = paste(
+        "SELECT  `_5_digit_ntd_id` AS `NTD_ID`",
+        "`max_agency` AS `AGENCY`",
+        "`max_reporter_type` AS `reporter_type`",
+        "`max_organization_type` AS `organization_type`",
+        "`max_city` AS `city`",
+        "`max_state` AS `state`",
+        "`mode`",
+        "`type_of_service`",
+        "`max_primary_uza_code` as `uza_code`",
+        "`max_primary_uza_name` as `uza_name`",
+        "`max_primary_uza_area_sq_miles` as `uza_sq_miles`",
+        "`max_primary_uza_population` as `uza_population`",
+        "`max_service_area_sq_miles` as `service_area_sq_miles`",
+        "`max_service_area_population` as `service_area_population`",
+        "`questionable_record` as `flagged_likely_inaccurate`",
+        "`sum_unlinked_passenger_trips_upt` as `total_upt`",
+        "`sum_passenger_miles` WHERE caseless_one_of(`report_year`, '2025') limit 50000",
+        sep = ",")) |>
+      req_headers(`User-Agent` = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:149.0) Gecko/20100101 Firefox/149.0") |>
+      req_perform(NTD_SERVICE_FILE)
+  }
+
+  if (file.info(NTD_SERVICE_FILE)$size < 1e4) {
+    stop("Service CSV missing or too small. Delete data/mp02/2025_ntd_service.csv and retry.")
+  }
+
+  read_csv(NTD_SERVICE_FILE, show_col_types = FALSE) |>
+    # Do not mark literal 0 / FALSE as questionable records.
+    mutate(flagged_likely_inaccurate =
+             !is.na(flagged_likely_inaccurate) &
+             !(str_to_lower(str_trim(as.character(flagged_likely_inaccurate))) %in%
+                 c("", "0", "false", "no", "n")))
+}
+
+NTD_SERVICE <- load_ntd_service()
+```
+
+# Data Cleaning and Preparation
+
+The two NTD sources identify operators using an agency ID, but the ID fields must have the same name and data type to support reliable joins. Both are standardized as numeric `NTD_ID` values. The R Code checks that neither source contains missing IDs before matching service with fuel consumption.
+
+```{r}
+#| label: harmonize-keys
+# IDs use the same numeric representation in both source tables.
+NTD_ENERGY <- NTD_ENERGY |>
+  rename(NTD_ID = `NTD ID`) |>
+  mutate(NTD_ID = as.numeric(NTD_ID))
+
+NTD_SERVICE <- NTD_SERVICE |>
+  mutate(NTD_ID = as.numeric(NTD_ID))
+
+stopifnot(!anyNA(NTD_ENERGY$NTD_ID), !anyNA(NTD_SERVICE$NTD_ID))
+```
+
+## Task 2: Recode NTD transport modes
+
+The original NTD service-mode codes are replaced with full mode names, such as Bus, Heavy Rail, Light Rail, and Demand Response Applying the same mapping to both source tables ensures that agency–mode pairs match after cleaning.
+
+```{r}
+#| label: mode-codes
+NTD_ENERGY  |> distinct(Mode) |> arrange(Mode) |> pull(Mode)
+NTD_SERVICE |> distinct(mode) |> arrange(mode) |> pull(mode)
+```
+
+```{r}
+#| label: recode-mode
+# Mode codes from the FTA NTD glossary.
+recode_mode <- function(x) {
+  dplyr::case_match(x,
+    "AR" ~ "Alaska Railroad",
+    "CB" ~ "Commuter Bus",
+    "CC" ~ "Cable Car",
+    "CR" ~ "Commuter Rail",
+    "DR" ~ "Demand Response",
+    "DT" ~ "Demand Response Taxi",
+    "FB" ~ "Ferryboat",
+    "HR" ~ "Heavy Rail",
+    "IP" ~ "Inclined Plane",
+    "LR" ~ "Light Rail",
+    "MB" ~ "Bus",
+    "MG" ~ "Monorail / Automated Guideway",
+    "PB" ~ "Publico",
+    "RB" ~ "Bus Rapid Transit",
+    "SR" ~ "Streetcar Rail",
+    "TB" ~ "Trolleybus",
+    "TR" ~ "Aerial Tramway",
+    "VP" ~ "Vanpool",
+    "YR" ~ "Hybrid Rail",
+    .default = "Unknown")
+}
+
+NTD_ENERGY  <- NTD_ENERGY  |> mutate(Mode = recode_mode(Mode))
+NTD_SERVICE <- NTD_SERVICE |> mutate(mode = recode_mode(mode))
+
+unknown_energy  <- NTD_ENERGY  |> filter(Mode == "Unknown")
+unknown_service <- NTD_SERVICE |> filter(mode == "Unknown")
+if (nrow(unknown_energy) + nrow(unknown_service) > 0) {
+  warning("Unmapped transit mode codes: inspect the raw data and expand recode_mode().")
+}
+tibble(source = c("NTD energy", "NTD service"),
+       unknown_rows = c(nrow(unknown_energy), nrow(unknown_service)))
+```
+
+# Extra Credit Opportunity #01: Relationship Diagram
+
+The relationship diagram shows how the datasets connect. The NTD energy and service files are linked by agency ID and mode, while a state abbreviation connects each joined record with the state electricity-emissions factor. The intermediate `SERVICE_MODE` table combines multiple service types for a given agency–mode pair. The resulting `EMISSIONS` table brings ridership, passenger-miles, fuel consumption, and state electricity intensity into a single analysis structure. The expanded schema inventory below shows the actual imported fields and data types.
+
+```{mermaid}
+%%| fig-width: 11
+%%| fig-align: center
+%%| fig-cap: "Agency-mode and state electricity join plan; full imported-source field types are listed in the schema inventory."
+%%{init: {"theme": "base", "themeVariables": {"primaryColor": "#edf4f7", "primaryBorderColor": "#416f9b", "lineColor": "#698caa", "fontFamily": "Arial, sans-serif", "tertiaryColor": "#f8fbfd"}}}%%
+erDiagram
+  NTD_ENERGY {
+    numeric NTD_ID PK
+    string Mode PK
+    string Agency_Name
+    numeric Gallons_of_Bio_Diesel
+    numeric Gallons_of_Diesel_Fuel
+    numeric Gallons_of_Gasoline
+    numeric Gallons_of_CNG
+    numeric Kilowatt_hours_Electric_Battery
+    numeric Kilowatt_hours_Electric_Propulsion
+    numeric Kilograms_of_Hydrogen
+  }
+  NTD_SERVICE {
+    numeric NTD_ID FK
+    string mode FK
+    string state FK
+    string city
+    string type_of_service
+    numeric total_upt
+    numeric sum_passenger_miles
+  }
+  SERVICE_MODE {
+    numeric NTD_ID PK
+    string mode PK
+    string state FK
+    numeric upt
+    numeric pmt
+    boolean flagged
+  }
+  EIA_SEP_REPORT {
+    string abbreviation PK
+    string state
+    numeric CO2_MWh
+    string primary_source
+    numeric electricity_price_MWh
+    numeric generation_MWh
+  }
+  EMISSIONS {
+    numeric NTD_ID PK
+    string Mode PK
+    string state
+    numeric upt
+    numeric pmt
+    numeric lbs_co2
+  }
+  NTD_SERVICE }o--|| SERVICE_MODE : "aggregate agency and mode"
+  NTD_ENERGY ||--o| EMISSIONS : "join NTD_ID and Mode"
+  SERVICE_MODE ||--o| EMISSIONS : "join NTD_ID and mode"
+  EIA_SEP_REPORT ||--o{ EMISSIONS : "join abbreviation to state"
+```
+
+::: {.callout-tip collapse="true" title="Complete Source Schema — Expand for Audit"}
+
+```{r}
+#| label: extra-credit-schema
+#| code-summary: "Show complete source column names and their R types"
+# At this point the three imported source tables are available.
+# SERVICE_MODE and EMISSIONS in the diagram are derived later in the analysis.
+# List every actual source field and its type without referring to tables
+# that will not be created until Tasks 3, 5, and 6.
+schema_fields <- function(df, source) {
+  tibble(source = source,
+         column = names(df),
+         r_type = vapply(df, \(x) paste(class(x), collapse = "/"), character(1)))
+}
+
+source_schema <- bind_rows(
+  schema_fields(NTD_ENERGY, "NTD Energy — imported agency/mode records"),
+  schema_fields(NTD_SERVICE, "NTD Service — imported service records"),
+  schema_fields(EIA_SEP_REPORT, "EIA State Electricity — imported state records"))
+
+source_schema |>
+  nice_table(title = "Complete Imported Source Fields and R Types",
+             source = "Generated from loaded NTD 2025 and EIA SEP objects at render time",
+             col_names = c("Source table", "Column name", "R type"))
+```
+
+:::
+
+# Data Integration and Initial Exploration
+
+
+## Task 3a: Initial Analysis of SEP Data
+
+### Q1. Which 5 states have the most expensive retail electricity?
+
+The chart compares each state's average retail electricity price in **dollars per MWh**. Larger bars indicate more expensive electricity, not necessarily more carbon-intensive electricity.
+
+
+
+```{r}
+#| label: q3a-price
+EIA_SEP_REPORT |>
+  slice_max(electricity_price_MWh, n = 5, with_ties = FALSE) |>
+  ggplot(aes(x = reorder(state, electricity_price_MWh), y = electricity_price_MWh)) +
+  geom_col(fill = "#416f9b") +
+  geom_text(aes(label = dollar(electricity_price_MWh)), hjust = -0.1) +
+  coord_flip() +
+  scale_y_continuous(labels = dollar, expand = expansion(mult = c(0, 0.15))) +
+  labs(title = "Five Most Expensive States for Retail Electricity",
+       x = NULL, y = "Average retail price ($ per MWh)",
+       caption = "Source: U.S. EIA State Electricity Profiles") +
+  theme_gta()
+```
+
+```{r}
+#| label: narrative-price-rank
+#| include: false
+price_top_five <- EIA_SEP_REPORT |>
+  arrange(desc(electricity_price_MWh)) |>
+  slice_head(n = 5)
+```
+
+**Answer:** In descending order, the five states with the highest average retail electricity prices are `r paste(price_top_five$state, collapse = ", ")`. Their respective prices are `r paste(paste0(price_top_five$state, " (", fmt_dol(price_top_five$electricity_price_MWh), "/MWh)"), collapse = "; ")`. The first-ranked state is therefore the most expensive among the 50 states in this comparison. 
+```{r}
+#| label: q3a-dirty
+EIA_SEP_REPORT |>
+  slice_max(CO2_MWh, n = 5, with_ties = FALSE) |>
+  transmute(state, primary_source,
+            CO2_MWh = comma(CO2_MWh),
+            electricity_price_MWh = fmt_dol(electricity_price_MWh)) |>
+  nice_table(title = "Five States with the Most Carbon-Intensive Electricity",
+             source = "Source: U.S. EIA State Electricity Profiles",
+             col_names = c("State", "Primary Source", "lbs CO₂ per MWh", "Price ($/MWh)"))
+```
+
+```{r}
+#| label: narrative-carbon-rank
+#| include: false
+carbon_top_five <- EIA_SEP_REPORT |>
+  arrange(desc(CO2_MWh)) |>
+  slice_head(n = 5)
+```
+
+**Answer:** The five highest-intensity states are `r paste(carbon_top_five$state, collapse = ", ")`. Their emissions intensities are `r paste(paste0(carbon_top_five$state, " (", fmt_num(carbon_top_five$CO2_MWh), " lbs CO₂/MWh)"), collapse = "; ")`. The primary electricity source listed for each state is `r paste(paste0(carbon_top_five$state, ": ", carbon_top_five$primary_source), collapse = "; ")`. These are state-average generation measures, rather than the actual electricity mix of each individual transit operator.
+
+### Q3. On average, how many pounds of CO2 are emitted per MWh of electricity produced in the US? (Note that you will need to use a suitably weighted average here.)
+
+```{r}
+#| label: q3a-weighted
+us_avg_co2 <- EIA_SEP_REPORT |>
+  summarize(avg = sum(CO2_MWh * generation_MWh) / sum(generation_MWh)) |>
+  pull(avg)
+us_avg_co2
+```
+
+**Answer:** Across the 50 states in the EIA table, the generation-weighted electricity-emissions intensity is **`r fmt_num(us_avg_co2)` lbs CO₂ per MWh**. It is calculated by multiplying each state's emissions intensity by the electricity it generates, adding those products, and dividing by total generation. Weighting matters because states do not produce equal amounts of electricity as a state that generates considerably more power should contribute more to the national average than a state that produces much less.
+
+### Q4. What are the three rarest primary energy sources in the US? 
+
+```{r}
+#| label: q3a-rarest-primary-sources
+# First count how many states name each fuel as their PRIMARY source.
+primary_source_counts <- EIA_SEP_REPORT |>
+  filter(!is.na(primary_source), primary_source != "") |>
+  count(primary_source, name = "states_using_source") |>
+  arrange(states_using_source, primary_source)
+
+# If several sources tie, select three alphabetically to make the table reproducible.
+three_rarest_primary <- primary_source_counts |>
+  slice_head(n = 3)
+
+# Show one row per state, including that state's electricity retail price.
+EIA_SEP_REPORT |>
+  inner_join(three_rarest_primary, by = "primary_source") |>
+  arrange(states_using_source, primary_source, state) |>
+  transmute(
+    `Primary electricity source` = primary_source,
+    `Number of states` = states_using_source,
+    State = state,
+    `Retail price ($/MWh)` = fmt_dol(electricity_price_MWh)
+  ) |>
+  nice_table(
+    title = "Three Least-Common Primary Electricity Sources and Their States",
+    source = "Source: EIA State Electricity Profiles (2024). Ties resolved alphabetically."
+  )
+```
+
+### Q5 .My home state, Texas, has a reputation as being the home of “dirty fossil fuels” while NY has a reputation as a leader in clean energy. How many times cleaner is NY’s energy mix than that of Texas?
+
+```{r}
+#| label: q3a-nytx
+co2_of <- \(abbr) EIA_SEP_REPORT |> filter(abbreviation == abbr) |> pull(CO2_MWh)
+ny_tx_ratio <- co2_of("TX") / co2_of("NY")
+ny_tx_ratio
+```
+
+**Answer:** Texas's electricity CO₂ intensity is **`r fmt_num(co2_of("TX"))` lbs/MWh**, while New York's is **`r fmt_num(co2_of("NY"))` lbs/MWh**. The ratio of Texas to New York is **`r round(ny_tx_ratio, 2)`**. This means that, for the same one MWh of electricity generated, the Texas state-average grid is associated with `r round(ny_tx_ratio, 2)` times the CO₂ emissions of the New York state-average grid. `r if (ny_tx_ratio > 1) "Texas has the higher reported emissions intensity." else if (ny_tx_ratio < 1) "Texas has the lower reported emissions intensity." else "The two states have the same reported intensity."` This is a comparison of generation emissions, not a direct measurement of the emissions of a particular transit ride.
+
+## Task 3b: Explore NTD Service Data
+
+```{r}
+#| label: fuel-columns
+GALLON_COLS <- c("Gallons of Bio-Diesel", "Gallons of Bunker Fuel",
+                 "Gallons of Compressed Natural Gas", "Gallons of Diesel Fuel",
+                 "Gallons of Ethanol", "Gallons of Gasoline", "Gallons of Kerosene",
+                 "Gallons of Liquified Nat Gas", "Gallons of Liquified Petroleum Gas")
+KWH_COLS    <- c("Kilowatt hours of Electric Battery",
+                 "Kilowatt hours of Electric Propulsion")
+```
+
+### Q1. Which five transit agencies used the most gallons of fuel (all sources) and how did it breakdown by type?
+
+Fuel consumption is summed across each agency's transit modes and across the fuel categories measured in gallons. The ranking identifies the agencies reporting the largest **total gallon volumes**
+
+```{r}
+#| label: q3b-top-gallons
+NTD_ENERGY |>
+  group_by(NTD_ID, `Agency Name`) |>
+  summarize(across(all_of(GALLON_COLS), sum), .groups = "drop") |>
+  mutate(total_gallons = rowSums(across(all_of(GALLON_COLS)))) |>
+  slice_max(total_gallons, n = 5, with_ties = FALSE) |>
+  select(-NTD_ID) |>
+  select(`Agency Name`, total_gallons, where(~ is.numeric(.x) && sum(.x) > 0)) |>
+  rename_with(~ str_remove(.x, "Gallons of "), -`Agency Name`) |>
+  rename(`Total gallons` = total_gallons) |>
+  mutate(across(where(is.numeric), fmt_short)) |>
+  nice_table(title = "Five Largest Liquid/Gas Fuel Consumers in US Transit, 2025 (gallons)",
+             source = "Source: FTA National Transit Database, 2025 Energy Consumption")
+```
+
+```{r}
+#| label: narrative-gallons-rank
+#| include: false
+gallons_top_five <- NTD_ENERGY |>
+  group_by(NTD_ID, `Agency Name`) |>
+  summarize(across(all_of(GALLON_COLS), sum), .groups = "drop") |>
+  mutate(total_gallons = rowSums(across(all_of(GALLON_COLS)))) |>
+  rename(agency = `Agency Name`) |>
+  arrange(desc(total_gallons)) |>
+  slice_head(n = 5)
+```
+
+**Answer:** The five highest-volume fuel-consuming agencies are `r paste(display_agency(gallons_top_five$agency), collapse = "; ")`, ranked from highest to lowest reported gallon totals. The largest is **`r display_agency(gallons_top_five$agency[[1]])`**, reporting approximately **`r fmt_short(gallons_top_five$total_gallons[[1]])` gallons**.
+
+### Q2. Across all US public transit, visualize the amounts of each type of fuel used
+
+```{r}
+#| label: q3b-fuel-plot
+#| fig-height: 6
+fuel_totals <- NTD_ENERGY |>
+  summarize(across(where(is.numeric) & !NTD_ID, sum)) |>
+  pivot_longer(everything(), names_to = "fuel", values_to = "amount") |>
+  mutate(unit = case_when(str_starts(fuel, "Gallons")   ~ "Gallons",
+                          str_starts(fuel, "Kilowatt")  ~ "Kilowatt-hours",
+                          str_starts(fuel, "Kilograms") ~ "Kilograms"),
+         fuel = str_remove(fuel, "^(Gallons|Kilowatt hours|Kilograms) of "))
+
+fuel_totals |>
+  filter(amount > 0) |>
+  ggplot(aes(x = reorder(fuel, amount), y = amount, fill = unit)) +
+  geom_col(show.legend = FALSE) +
+  facet_wrap(~unit, scales = "free_y", ncol = 1) +
+  coord_flip() +
+  scale_y_log10(labels = label_number(scale_cut = cut_short_scale())) +
+  scale_fill_manual(values = c("Gallons" = "#416f9b", "Kilowatt-hours" = "#368b77",
+                               "Kilograms" = "#c96c58")) +
+  labs(title = "US Transit Fuel and Electricity Use by Reported Unit (2025)",
+       subtitle = "Separate panels: gallons, kWh and kg are NOT directly comparable; log scales",
+       x = NULL, y = "Reported total within each unit (log scale)",
+       caption = "Source: FTA NTD, 2025 Energy Consumption. Values are not converted to a common energy basis.") +
+  theme_gta() +
+  theme(strip.text = element_text(face = "bold"))
+```
+
+```{r}
+#| label: narrative-fuel-rank
+#| include: false
+largest_gallon_fuel <- fuel_totals |>
+  filter(unit == "Gallons", amount > 0) |>
+  slice_max(amount, n = 1, with_ties = FALSE)
+largest_electric_fuel <- fuel_totals |>
+  filter(unit == "Kilowatt-hours", amount > 0) |>
+  slice_max(amount, n = 1, with_ties = FALSE)
+```
+
+**Answer:** The chart separates fuel volumes measured in **gallons**, electricity measured in **kilowatt-hours**, and hydrogen measured in **kilograms**. Among gallon-based categories, **`r largest_gallon_fuel$fuel[[1]]`** has the highest reported use, at approximately **`r fmt_short(largest_gallon_fuel$amount[[1]])` gallons**. Among the electric categories, **`r largest_electric_fuel$fuel[[1]]`** is highest, at approximately **`r fmt_short(largest_electric_fuel$amount[[1]])` kWh**. 
+
+### Q3. What is the least commonly used fuel source for US public transit?
+
+```{r}
+#| label: q3b-rarest-fuel
+# Count distinct agencies using each fuel, not agency-mode records.
+FUEL_COLS <- c(GALLON_COLS, KWH_COLS, "Kilograms of Hydrogen")
+fuel_usage <- NTD_ENERGY |>
+  group_by(NTD_ID) |>
+  summarize(across(all_of(FUEL_COLS), ~as.integer(any(.x > 0, na.rm = TRUE))),
+            .groups = "drop") |>
+  summarize(across(all_of(FUEL_COLS), sum)) |>
+  pivot_longer(everything(), names_to = "fuel", values_to = "n_agencies") |>
+  filter(n_agencies > 0) |>
+  arrange(n_agencies, fuel)
+
+fuel_usage
+rarest_fuel <- fuel_usage |> slice(1)
+```
+
+**Answer:** The least commonly used **reported positive-use** fuel category is **`r rarest_fuel$fuel[[1]]`**, used by **`r rarest_fuel$n_agencies[[1]]` distinct transit agencies**. This result counts an agency once if it reports using a fuel in any mode, even if that agency operates multiple services. 
+
+## Task 3c: Explore NTD Service Data
+
+```{r}
+#| label: service-by-mode
+# One row per Agency x Mode (summing over type of service, e.g. DO vs PT)
+SERVICE_MODE <- NTD_SERVICE |>
+  group_by(NTD_ID, mode) |>
+  summarize(agency  = first(AGENCY),
+            city    = first(city),
+            state   = first(state),
+            upt     = sum(total_upt, na.rm = TRUE),
+            pmt     = sum(sum_passenger_miles, na.rm = TRUE),
+            flagged = any(flagged_likely_inaccurate),
+            .groups = "drop")
+```
+
+### Q1. Which five transit services have the most UPT annually?
+
+A bus network and a heavy-rail network operated by the same agency appear as separate services if both fall within the top five.
+
+```{r}
+#| label: q3c-top-upt
+SERVICE_MODE |>
+  slice_max(upt, n = 5, with_ties = FALSE) |>
+  mutate(label = str_wrap(paste0(display_agency(agency), " - ", mode), 40)) |>
+  ggplot(aes(x = reorder(label, upt), y = upt / 1e6)) +
+  geom_col(fill = "#416f9b") +
+  geom_text(aes(label = comma(upt / 1e6, accuracy = 1)), hjust = -0.1) +
+  coord_flip() +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.12))) +
+  labs(title = "America's Five Busiest Transit Services (2025)",
+       x = NULL, y = "Unlinked passenger trips (millions)",
+       caption = "Source: FTA National Transit Database, 2025 Service by Agency") +
+  theme_gta()
+```
+
+```{r}
+#| label: narrative-service-rank
+#| include: false
+services_top_five <- SERVICE_MODE |>
+  arrange(desc(upt)) |>
+  slice_head(n = 5)
+```
+
+**Answer:** The five busiest agency–mode services are `r paste(paste0(display_agency(services_top_five$agency), " (", services_top_five$mode, ")"), collapse = "; ")`. The leading service, **`r display_agency(services_top_five$agency[[1]])` — `r services_top_five$mode[[1]]`**, records approximately **`r fmt_short(services_top_five$upt[[1]])` unlinked passenger trips**. These figures show the scale of passenger boardings, not the number of unique riders or the distance passengers travel.
+
+### Q2. What is the average trip length of a trip on MTA NYC? 
+
+```{r}
+#| label: q3c-mta-nyc-trip-length
+# NTD ID 20008 identifies MTA New York City Transit; the ID avoids
+# accidentally excluding its Brooklyn-addressed records.
+mta_nyct <- NTD_SERVICE |>
+  filter(NTD_ID == 20008) |>
+  summarize(
+    trips = sum(total_upt, na.rm = TRUE),
+    passenger_miles = sum(sum_passenger_miles, na.rm = TRUE)
+  ) |>
+  mutate(avg_trip_miles = passenger_miles / trips)
+
+stopifnot(nrow(mta_nyct) == 1, mta_nyct$trips > 0)
+```
+
+**Answer:** The average trip on MTA New York City Transit is **`r number(mta_nyct$avg_trip_miles[[1]], accuracy = 0.01)` miles per boarding**, calculated as `r fmt_num(mta_nyct$passenger_miles[[1]])` passenger-miles divided by `r fmt_num(mta_nyct$trips[[1]])` unlinked passenger trips.
+
+### Q3. Which transit service in NYC has the longest average trip length?
+
+```{r}
+#| label: q3c-nyc-longest-trip
+# Filter BEFORE aggregation because the same agency may have service records
+# with different address-city labels; Brooklyn must be considered NYC.
+NYC_SERVICES <- NTD_SERVICE |>
+  filter(state == "NY",
+         str_to_lower(str_trim(city)) %in%
+           c("new york city", "new york", "brooklyn")) |>
+  group_by(NTD_ID, AGENCY, mode) |>
+  summarize(
+    upt = sum(total_upt, na.rm = TRUE),
+    pmt = sum(sum_passenger_miles, na.rm = TRUE),
+    .groups = "drop"
+  ) |>
+  filter(upt > 0) |>
+  mutate(avg_trip_miles = pmt / upt)
+
+nyc_longest <- NYC_SERVICES |>
+  arrange(desc(avg_trip_miles), AGENCY, mode) |>
+  slice_head(n = 1)
+stopifnot(nrow(nyc_longest) == 1)
+```
+
+**Answer:** Among agency–mode services with a New York City, New York, or Brooklyn address in the service data, **`r display_agency(nyc_longest$AGENCY[[1]])` — `r nyc_longest$mode[[1]]`** has the longest average trip length: **`r number(nyc_longest$avg_trip_miles[[1]], accuracy = 0.01)` miles per boarding**. The result is based on passenger-miles divided by UPT.
+
+### Q4. Which five states has the fewest total miles travelled by public transit?
+
+```{r}
+#| label: q3c-lowest-state-passenger-miles
+STATE_PMT <- NTD_SERVICE |>
+  filter(state %in% state.abb) |>
+  group_by(state) |>
+  summarize(passenger_miles = sum(sum_passenger_miles, na.rm = TRUE),
+            .groups = "drop") |>
+  left_join(tibble(state = state.abb, state_name = state.name), by = "state")
+
+lowest_five_state_pmt <- STATE_PMT |>
+  arrange(passenger_miles, state_name) |>
+  slice_head(n = 5)
+
+lowest_five_state_pmt |>
+  ggplot(aes(x = reorder(state_name, passenger_miles),
+             y = passenger_miles / 1e6)) +
+  geom_col(fill = "#416f9b") +
+  geom_text(aes(label = number(passenger_miles / 1e6, accuracy = 0.1)),
+            hjust = -0.10, size = 3.5) +
+  coord_flip() +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.20))) +
+  labs(title = "Five States with the Fewest Transit Passenger-Miles (2025)",
+       x = NULL, y = "Passenger-miles traveled (millions)",
+       caption = "Source: FTA NTD Service by Agency 2025. Summed PMT by state.") +
+  theme_gta()
+```
+
+### Q5. Are all states represented in this data? If no, which ones are missing? 
+
+```{r}
+#| label: q3c-missing-states
+missing_states <- tibble(state = state.abb, state_name = state.name) |>
+  anti_join(NTD_SERVICE |> distinct(state), by = "state") |>
+  arrange(state_name)
+```
+
+**Answer:** `r if (nrow(missing_states) == 0) "Yes. All 50 U.S. states are represented in NTD_SERVICE." else paste0("No. ", nrow(missing_states), " states are missing: ", paste(missing_states$state_name, collapse = ", "), ".")` This comparison is limited to the 50 states (not DC or territories).
+
+# Data Analysis
+
+## Task 4:Practice Joining Data Files
+
+
+### 1. How many UPTs were recorded in states where the primary energy source was nuclear power?
+
+```{r}
+#| label: q4-warmup-nuclear-upt
+# A state maps to one EIA profile, so joining a service row to that
+# profile must not multiply its UPT.
+NUCLEAR_SERVICE <- NTD_SERVICE |>
+  inner_join(EIA_SEP_REPORT |>
+               select(abbreviation, primary_source),
+             by = c("state" = "abbreviation")) |>
+  filter(str_detect(str_to_lower(primary_source), "nuclear"))
+
+NUCLEAR_UPT <- sum(NUCLEAR_SERVICE$total_upt, na.rm = TRUE)
+NUCLEAR_UPT
+```
+
+### In what metro area were the most gallons of bio-diesel used by public transit agencies?
+
+```{r}
+#| label: q4-warmup-biodiesel-metro
+# First reduce service to one row per agency + mode. Joining NTD_ENERGY
+# directly to multiple DO/PT service rows would duplicate fuel gallons.
+AGENCY_MODE_METRO <- NTD_SERVICE |>
+  group_by(NTD_ID, mode) |>
+  summarize(metro_area = first(uza_name), .groups = "drop")
+
+BIO_DIESEL_METROS <- NTD_ENERGY |>
+  inner_join(AGENCY_MODE_METRO, by = c("NTD_ID", "Mode" = "mode")) |>
+  filter(!is.na(metro_area), metro_area != "") |>
+  group_by(metro_area) |>
+  summarize(biodiesel_gallons = sum(`Gallons of Bio-Diesel`, na.rm = TRUE),
+            .groups = "drop") |>
+  arrange(desc(biodiesel_gallons))
+
+BIO_DIESEL_METROS |> slice_head(n = 1)
+```
+
+
+## Task 5:  Calculate Emissions
+
+The emissions estimate combines **fuel-related CO₂** and **electricity-generation CO₂** for each matched agency–mode record. For combustion fuels, reported amounts are multiplied by the specified pounds-of-CO₂-per-unit coefficients. For electricity, battery and propulsion kWh are added, converted to MWh, and multiplied by the EIA emissions intensity for the agency's assigned state. The resulting `lbs_co2` is a modeled total, not a direct exhaust measurement or a full life-cycle greenhouse-gas inventory. The model assumes that the biodiesel entry represents B20, counts only the fossil fraction of that blend, and assigns zero direct CO₂ to ethanol and hydrogen under its stated accounting conventions.
+
+Emission factors (lbs CO₂ per unit) come from the EIA [*Carbon Dioxide Emissions Coefficients* table](https://www.eia.gov/environment/emissions/co2_vol_mass.php) (Sept 2024 release); where EIA has no entry, from the [EPA transport-fuel emission factors](https://www.epa.gov/system/files/documents/2025-01/ghg-emission-factors-hub-2025.pdf). Biogenic fuels are counted at their fossil fraction only (with B20 assumed for the biodiesel field; actual blends may differ). The gasoline factor is the EIA finished-motor-gasoline value of 18.73 lbs per gallon.
+
+```{r}
+#| label: emission-factors
+KG_TO_LB <- 2.20462
+
+EF <- c(
+  diesel   = 22.45,                    # EIA: diesel / distillate, lbs/gal
+  gasoline = 18.73,                    # EIA: finished motor gasoline, lbs/gal
+  kerosene = 21.78,                    # EIA: kerosene
+  lpg      = 12.68,                    # EIA: propane (used for LPG)
+  bunker   = 24.78,                    # EIA: residual fuel oil, lbs/gal
+  # CNG: NTD reports gasoline-gallon equivalents. Energy of 1 gal finished gasoline
+  # (5.049 MMBtu/bbl / 42, EIA) x natural gas 52.91 kg CO2/MMBtu (EIA Table A.3)
+  cng      = (5.049 / 42) * 52.91 * KG_TO_LB,
+  lng      = 4.50 * KG_TO_LB,          # EPA 2025 mobile combustion: LNG 4.50 kg/gal
+  biodiesel= 0.8 * 22.45,             # ASSUMED B20: fossil share of diesel fuel only
+  ethanol  = 0,                        # EIA 1605(b): E100 biogenic = 0
+  hydrogen = 0                         # no tailpipe CO2 (production emissions ignored)
+)
+round(EF, 2)
+```
+
+```{r}
+#| label: emissions-table
+EIA_KEYS <- EIA_SEP_REPORT |>
+  select(abbreviation, state_name = state, CO2_MWh, primary_source)
+
+# Join Step 1: match energy and service by numeric agency ID + mode.
+# SERVICE_MODE has one row per agency-mode, preventing duplicated fuel use.
+SERVICE_ENERGY <- NTD_ENERGY |>
+  inner_join(SERVICE_MODE, by = c("NTD_ID", "Mode" = "mode"))
+
+# DC, Puerto Rico and other territories lack state EIA profiles in this analysis.
+# Join Step 2: match the service state to the unique EIA state profile.
+# Output: one agency-mode per row with all fuel columns, PMT, UPT, state,
+# EIA lbs CO2/MWh, and calculated lbs_co2.
+EMISSIONS <- SERVICE_ENERGY |>
+  inner_join(EIA_KEYS, by = c("state" = "abbreviation")) |>
+  mutate(
+    kwh_total = `Kilowatt hours of Electric Battery` +
+                `Kilowatt hours of Electric Propulsion`,
+    lbs_co2 =
+      `Gallons of Diesel Fuel`             * EF["diesel"]    +
+      `Gallons of Gasoline`                * EF["gasoline"]  +
+      `Gallons of Kerosene`                * EF["kerosene"]  +
+      `Gallons of Liquified Petroleum Gas` * EF["lpg"]       +
+      `Gallons of Bunker Fuel`             * EF["bunker"]    +
+      `Gallons of Compressed Natural Gas`  * EF["cng"]       +
+      `Gallons of Liquified Nat Gas`       * EF["lng"]       +
+      `Gallons of Bio-Diesel`              * EF["biodiesel"] +
+      `Gallons of Ethanol`                 * EF["ethanol"]   +
+      `Kilograms of Hydrogen`              * EF["hydrogen"]  +
+      kwh_total / 1000 * CO2_MWh,
+    lbs_co2_electric = kwh_total / 1000 * CO2_MWh
+  )
+
+# Row-level audit: identify records dropped by each inner join.
+unmatched_service <- NTD_ENERGY |>
+  anti_join(SERVICE_MODE, by = c("NTD_ID", "Mode" = "mode"))
+unmatched_state <- SERVICE_ENERGY |>
+  anti_join(EIA_KEYS, by = c("state" = "abbreviation"))
+
+join_audit <- tibble(
+  stage = c("NTD energy input", "No service match", "No EIA state match",
+            "Retained agency-mode records"),
+  n_records = c(nrow(NTD_ENERGY), nrow(unmatched_service),
+                nrow(unmatched_state), nrow(EMISSIONS))
+)
+join_audit |>
+  nice_table(title = "Join Coverage: Data Used in Emissions Analysis",
+             source = "Source: FTA NTD 2025 and EIA SEP",
+             col_names = c("Join stage", "Number of records"))
+```
+
+The join audit above identifies how many agency–mode observations are available after matching all three data sources. **`r fmt_num(nrow(NTD_ENERGY))`** energy records enter the process; **`r fmt_num(nrow(unmatched_service))`** have no matching service record and **`r fmt_num(nrow(unmatched_state))`** have no matching state electricity profile after the service join. This leaves **`r fmt_num(nrow(EMISSIONS))` agency–mode records** for emissions modeling. In particular, records assigned outside the 50 profiled states cannot be retained by the state lookup, even if they report valid service and fuel data.
+
+## Task 6: Per UPT and per passenger-mile
+
+The total modeled pounds of CO₂ are divided by the relevant service measure to calculate two complementary intensity indicators. **CO₂ per trip** describes the average modeled emissions associated with a boarding, while **CO₂ per passenger-mile** describes emissions per mile of passenger transportation delivered. A service with longer average trips may score differently under the two metrics; therefore both rankings are reported independently.
+
+In the agency-level code below, the two requested formulas are `lbs_per_upt = lbs_co2 / upt` and `lbs_per_pmt = lbs_co2 / pmt`.  Emissions are first summed across all agency modes, so the numerator and denominator describe the same operator.
+
+```{r}
+#| label: validate-joins
+# Fail visibly if a join has multiplied agency-mode records or a metric is invalid.
+stopifnot(
+  nrow(EIA_SEP_REPORT) == length(state.abb),
+  !anyDuplicated(EIA_SEP_REPORT$abbreviation),
+  !anyDuplicated(NTD_ENERGY[c("NTD_ID", "Mode")]),
+  !anyDuplicated(SERVICE_MODE[c("NTD_ID", "mode")]),
+  !anyDuplicated(EMISSIONS[c("NTD_ID", "Mode")]),
+  all(is.finite(EMISSIONS$lbs_co2)),
+  all(EMISSIONS$lbs_co2 >= 0),
+  all(EMISSIONS$upt >= 0),
+  all(EMISSIONS$pmt >= 0),
+  nrow(EMISSIONS) > 0,
+  nrow(EMISSIONS) == nrow(SERVICE_ENERGY) - nrow(unmatched_state)
+)
+
+# Inspect geographic ambiguity before interpreting individual agency results.
+agency_state_conflicts <- EMISSIONS |>
+  distinct(NTD_ID, state) |>
+  count(NTD_ID, name = "n_states") |>
+  filter(n_states > 1)
+
+if (nrow(agency_state_conflicts) > 0) {
+  warning("Some agency IDs span multiple states; review state assignment before publishing.")
+}
+tibble(agencies_with_multiple_states = nrow(agency_state_conflicts),
+       unmatched_service = nrow(unmatched_service),
+       unmatched_state = nrow(unmatched_state))
+```
+
+```{r}
+#| label: agency-level
+MIN_UPT <- 100000 # exclude very small operators with unstable ratios
+
+# First calculate audit information before applying any eligibility filters.
+AGENCY_ALL <- EMISSIONS |>
+  group_by(NTD_ID, agency, state) |>
+  summarize(lbs_co2 = sum(lbs_co2, na.rm = TRUE),
+            lbs_co2_electric = sum(lbs_co2_electric, na.rm = TRUE),
+            upt = sum(upt, na.rm = TRUE),
+            pmt = sum(pmt, na.rm = TRUE),
+            n_modes = n_distinct(Mode),
+            flagged = any(flagged, na.rm = TRUE), .groups = "drop")
+
+AGENCY <- AGENCY_ALL |>
+  filter(upt >= MIN_UPT, pmt > 0, !flagged) |>
+  mutate(
+    lbs_per_upt = lbs_co2 / upt,
+    lbs_per_pmt = lbs_co2 / pmt,
+    size = case_when(upt <  5e6 ~ "Small (<5M trips)",
+                     upt < 50e6 ~ "Medium (5-50M trips)",
+                     TRUE       ~ "Large (50M+ trips)") |>
+      factor(levels = c("Small (<5M trips)",
+                        "Medium (5-50M trips)", "Large (50M+ trips)"))
+  )
+
+agency_eligibility <- tibble(
+  criterion = c("Total agency-state records", "Eligible agencies",
+                "Too few trips", "No passenger miles", "Questionable records"),
+  n = c(nrow(AGENCY_ALL), nrow(AGENCY),
+        sum(AGENCY_ALL$upt < MIN_UPT),
+        sum(AGENCY_ALL$pmt <= 0), sum(AGENCY_ALL$flagged))
+)
+
+agency_eligibility |>
+  nice_table(title = "GTA Award Eligibility Audit",
+             source = "Source: FTA NTD 2025; some exclusion criteria may overlap",
+             col_names = c("Criterion", "Agency records"))
+AGENCY |> count(size)
+stopifnot(nrow(AGENCY) > 0, all(is.finite(AGENCY$lbs_per_pmt)))
+```
+
+```{r}
+#| label: task6-rank-agencies
+# Rank both metrics independently, within agency-size classes.
+most_efficient_by_trip <- AGENCY |>
+  group_by(size) |>
+  slice_min(lbs_per_upt, n = 3, with_ties = FALSE) |>
+  ungroup()
+
+most_efficient_by_mile <- AGENCY |>
+  group_by(size) |>
+  slice_min(lbs_per_pmt, n = 3, with_ties = FALSE) |>
+  ungroup()
+
+trip_leaders_by_size <- most_efficient_by_trip |>
+  group_by(size) |>
+  slice_min(lbs_per_upt, n = 1, with_ties = FALSE) |>
+  ungroup()
+
+mile_leaders_by_size <- most_efficient_by_mile |>
+  group_by(size) |>
+  slice_min(lbs_per_pmt, n = 1, with_ties = FALSE) |>
+  ungroup()
+```
+
+### Question 1. Which agencies have the lowest CO₂ per unlinked passenger trip?
+
+```{r}
+#| label: task6-upt-efficiency-table
+# Units: lbs CO2 divided by unlinked passenger trips (boardings).
+most_efficient_by_trip |>
+  transmute(size = as.character(size), agency, state,
+            upt = fmt_short(upt),
+            lbs_per_upt = shade_green(lbs_per_upt),
+            lbs_per_pmt = number(lbs_per_pmt, accuracy = 0.001)) |>
+  nice_table(title = "Lowest-Emission Agencies per Size: CO₂ per Trip",
+             source = "Sources: FTA NTD 2025 and EIA electricity/fuel factors",
+             col_names = c("Size", "Agency", "State", "Trips",
+                           "lbs CO₂ / trip", "lbs CO₂ / passenger-mile"),
+             escape = FALSE)
+```
+
+**Answer:**
+
+- **Small (under 5M trips):** `r display_agency(trip_leaders_by_size$agency[trip_leaders_by_size$size == "Small (<5M trips)"])` — `r number(trip_leaders_by_size$lbs_per_upt[trip_leaders_by_size$size == "Small (<5M trips)"], accuracy = 0.001)` lbs CO₂/UPT.
+- **Medium (5–50M trips):** `r display_agency(trip_leaders_by_size$agency[trip_leaders_by_size$size == "Medium (5-50M trips)"])` — `r number(trip_leaders_by_size$lbs_per_upt[trip_leaders_by_size$size == "Medium (5-50M trips)"], accuracy = 0.001)` lbs CO₂/UPT.
+- **Large (50M+ trips):** `r display_agency(trip_leaders_by_size$agency[trip_leaders_by_size$size == "Large (50M+ trips)"])` — `r number(trip_leaders_by_size$lbs_per_upt[trip_leaders_by_size$size == "Large (50M+ trips)"], accuracy = 0.001)` lbs CO₂/UPT.
+
+### Question 2. Which agencies have the lowest CO₂ per passenger-mile?
+
+```{r}
+#| label: task6-passenger-mile-efficiency-table
+# Units: lbs CO2 divided by total passenger-miles.
+most_efficient_by_mile |>
+  transmute(size = as.character(size), agency, state,
+            upt = fmt_short(upt),
+            lbs_per_upt = number(lbs_per_upt, accuracy = 0.001),
+            lbs_per_pmt = shade_green(lbs_per_pmt)) |>
+  nice_table(title = "Lowest-Emission Agencies per Size: CO₂ per Passenger-Mile",
+             source = "Sources: FTA NTD 2025 and EIA electricity/fuel factors",
+             col_names = c("Size", "Agency", "State", "Trips",
+                           "lbs CO₂ / trip", "lbs CO₂ / passenger-mile"),
+             escape = FALSE)
+```
+
+**Answer:**
+
+- **Small (under 5M trips):** `r display_agency(mile_leaders_by_size$agency[mile_leaders_by_size$size == "Small (<5M trips)"])` — `r number(mile_leaders_by_size$lbs_per_pmt[mile_leaders_by_size$size == "Small (<5M trips)"], accuracy = 0.001)` lbs CO₂/passenger-mile.
+- **Medium (5–50M trips):** `r display_agency(mile_leaders_by_size$agency[mile_leaders_by_size$size == "Medium (5-50M trips)"])` — `r number(mile_leaders_by_size$lbs_per_pmt[mile_leaders_by_size$size == "Medium (5-50M trips)"], accuracy = 0.001)` lbs CO₂/passenger-mile.
+- **Large (50M+ trips):** `r display_agency(mile_leaders_by_size$agency[mile_leaders_by_size$size == "Large (50M+ trips)"])` — `r number(mile_leaders_by_size$lbs_per_pmt[mile_leaders_by_size$size == "Large (50M+ trips)"], accuracy = 0.001)` lbs CO₂/passenger-mile.
+
+## Task 7: Award selection
+
+The **Greenest Transit Agency** award is based on the lowest estimated pounds of CO₂ per passenger-mile within each agency-size class. The original **Biggest Savings per Rider** award uses the highest modeled pounds of CO₂ avoided per unlinked passenger trip, computed as the hypothetical CO₂ from solo driving minus estimated transit CO₂, divided by transit boardings. 
+
+An agency must report at least **100,000 annual unlinked passenger trips**, positive passenger-miles, and no records marked questionable to be eligible. Eligible agencies are grouped as **small** (fewer than 5 million trips), **medium** (5 million to fewer than 50 million), and **large** (50 million or more).
+
+The solo-driving comparison imagines that each passenger-mile on transit replaces one car-mile driven by a person alone. It uses **18.73 lbs CO₂ per gallon** of gasoline and **34.9 miles per gallon**, the projected efficiency in the [NHTSA model-year 2031 CAFE scenario](https://www.nhtsa.gov/laws-regulations/corporate-average-fuel-economy). This is a *counterfactual benchmark*, not observed 2025 vehicle efficiency or proof that transit passengers would have driven instead. Consequently, the estimated “avoided” pounds quantify a scenario, not demonstrated causal emissions reductions.
+
+```{r}
+#| label: car-counterfactual
+# Assumption: each passenger-mile replaces a solo car-mile.
+# NHTSA's September 30, 2026 rule projects 34.9 mpg for model year 2031;
+# this is an illustrative benchmark, NOT measured 2025 fuel economy.
+# https://www.nhtsa.gov/laws-regulations/corporate-average-fuel-economy
+CAFE_MPG <- 34.9
+CAR_LBS_PER_MILE <- unname(EF["gasoline"] / CAFE_MPG)
+
+AGENCY <- AGENCY |>
+  mutate(car_lbs = pmt * CAR_LBS_PER_MILE,
+         avoided_lbs = car_lbs - lbs_co2,
+         avoided_per_trip = avoided_lbs / upt)
+```
+
+```{r}
+#| label: winners
+size_medians <- AGENCY |>
+  group_by(size) |>
+  summarize(med_lbs_per_pmt = median(lbs_per_pmt), .groups = "drop")
+
+trip_median <- median(AGENCY$avoided_per_trip)
+
+# Greenest agency: lowest estimated carbon intensity in each agency-size class.
+greenest <- AGENCY |>
+  group_by(size) |>
+  slice_min(lbs_per_pmt, n = 1, with_ties = FALSE) |>
+  ungroup()
+
+# Student-designed award: greatest modeled CO2 savings per unlinked rider trip.
+best_per_trip <- AGENCY |>
+  slice_max(avoided_per_trip, n = 1, with_ties = FALSE)
+
+award_summary <- bind_rows(
+  greenest |>
+    left_join(size_medians, by = "size") |>
+    transmute(award = "Greenest transit agency", group = as.character(size),
+              agency, state, value = lbs_per_pmt, reference = med_lbs_per_pmt,
+              metric = "lbs CO2 / passenger-mile"),
+  best_per_trip |>
+    transmute(award = "Biggest savings per rider", group = "All sizes",
+              agency, state, value = avoided_per_trip, reference = trip_median,
+              metric = "lbs CO2 avoided / trip")
+)
+
+award_summary |>
+  mutate(across(c(value, reference), ~number(.x, accuracy = 0.001, big.mark = ","))) |>
+  nice_table(title = "GTA Award Results with Comparable Median Benchmarks",
+             source = "Sources: FTA NTD 2025; EIA SEP/fuel factors; NHTSA MY2031 mpg scenario",
+             col_names = c("Award", "Group", "Agency", "State",
+                           "Winner", "Eligible peer median", "Units"))
+```
+
+```{r}
+#| label: narrative-award-winners
+#| include: false
+small_winner <- greenest |> filter(size == "Small (<5M trips)")
+medium_winner <- greenest |> filter(size == "Medium (5-50M trips)")
+large_winner <- greenest |> filter(size == "Large (50M+ trips)")
+stopifnot(nrow(small_winner) == 1, nrow(medium_winner) == 1,
+          nrow(large_winner) == 1, nrow(best_per_trip) == 1)
+```
+
+**Award results:**
+
+- **Greenest Small Agency:** `r display_agency(small_winner$agency[[1]])` (`r small_winner$state[[1]]`) — `r number(small_winner$lbs_per_pmt[[1]], accuracy = 0.001)` lbs CO₂/passenger-mile; peer median: `r number(size_medians$med_lbs_per_pmt[size_medians$size == "Small (<5M trips)"], accuracy = 0.001)`.
+- **Greenest Medium Agency:** `r display_agency(medium_winner$agency[[1]])` (`r medium_winner$state[[1]]`) — `r number(medium_winner$lbs_per_pmt[[1]], accuracy = 0.001)` lbs CO₂/passenger-mile; peer median: `r number(size_medians$med_lbs_per_pmt[size_medians$size == "Medium (5-50M trips)"], accuracy = 0.001)`.
+- **Greenest Large Agency:** `r display_agency(large_winner$agency[[1]])` (`r large_winner$state[[1]]`) — `r number(large_winner$lbs_per_pmt[[1]], accuracy = 0.001)` lbs CO₂/passenger-mile; peer median: `r number(size_medians$med_lbs_per_pmt[size_medians$size == "Large (50M+ trips)"], accuracy = 0.001)`.
+- **Biggest Savings per Rider:** `r display_agency(best_per_trip$agency[[1]])` (`r best_per_trip$state[[1]]`) — `r number(best_per_trip$avoided_per_trip[[1]], accuracy = 0.001)` modeled lbs CO₂ avoided/boarding; peer median: `r number(trip_median, accuracy = 0.001)`.
+
+The Greenest Agency awards recognize the lowest modeled emissions per passenger-mile within each size class; the savings award uses a hypothetical solo-driving comparison. Refer to the award table for the same values.
+
+# Green Transit Alliance Awards — Press Release 
+
+**FOR IMMEDIATE RELEASE**
+
+**Date:** November 6, 2026
+
+**Headline:** GTA Recognizes `r display_agency(large_winner$agency[[1]])` Among the Greenest Transit Agencies in 2025 Awards
+
+The Green Transit Alliance (GTA) today announces its 2025 transit sustainability awards, recognizing U.S. transit agencies for low modeled carbon dioxide emissions per passenger-mile and for strong potential emissions savings relative to solo driving.
+
+**`r display_agency(large_winner$agency[[1]])` (`r large_winner$state[[1]]`)** receives the **Greenest Transit Agency** recognition for the large-ridership class, with an estimated **`r number(large_winner$lbs_per_pmt[[1]], accuracy = 0.001)` pounds of CO₂ per passenger-mile**. 
+
+The organization also recognizes small- and medium-class leaders and honors **`r display_agency(best_per_trip$agency[[1]])`** for the highest modeled savings per boarding. Together, the results show how fuel choices, electricity generation, and passenger service affect carbon-emissions efficiency across very different transit systems.
+
+## Award summary
+
+```{r}
+#| label: press-release-facts
+award_summary |>
+  mutate(across(c(value, reference), ~number(.x, accuracy = 0.001, big.mark = ","))) |>
+  nice_table(title = "GTA Award Winners and Reference Values",
+             source = "Sources: FTA National Transit Database (2025), US EIA and modeled NHTSA CAFE scenario",
+             col_names = c("Recognition", "Size category", "Agency", "State",
+                           "Winner", "Peer median", "Units"))
+```
+
+## Greenest Transit Agency
+
+**Pounds of CO₂ per passenger-mile** is the estimated pounds of operational and associated electricity-generation CO₂ divided by the total miles traveled by passengers. **Lower values are better**, because they represent less modeled CO₂ for the same amount of passenger transportation. The award names one leader in each ridership group rather than placing very small and very large operations into a single ranking.
+
+Greenest Transit Agency winners (all values in lbs CO₂ per passenger-mile):
+
+- **Small agency:** **`r display_agency(small_winner$agency[[1]])` (`r small_winner$state[[1]]`)** — **`r number(small_winner$lbs_per_pmt[[1]], accuracy = 0.001)`**, compared with a small-class median of **`r number(size_medians$med_lbs_per_pmt[size_medians$size == "Small (<5M trips)"], accuracy = 0.001)`**.
+- **Medium agency:** **`r display_agency(medium_winner$agency[[1]])` (`r medium_winner$state[[1]]`)** — **`r number(medium_winner$lbs_per_pmt[[1]], accuracy = 0.001)`**, compared with a medium-class median of **`r number(size_medians$med_lbs_per_pmt[size_medians$size == "Medium (5-50M trips)"], accuracy = 0.001)`**.
+- **Large agency:** **`r display_agency(large_winner$agency[[1]])` (`r large_winner$state[[1]]`)** — **`r number(large_winner$lbs_per_pmt[[1]], accuracy = 0.001)`**, compared with a large-class median of **`r number(size_medians$med_lbs_per_pmt[size_medians$size == "Large (50M+ trips)"], accuracy = 0.001)`**.
+
+For perspective, the modeled solo-driving benchmark is **`r number(CAR_LBS_PER_MILE, accuracy = 0.001)` lbs CO₂ per car-mile** when gasoline emits 18.73 lbs per gallon and fuel economy is 34.9 mpg. The small, medium, and large winners are, respectively, **`r if (small_winner$lbs_per_pmt[[1]] < CAR_LBS_PER_MILE) "below" else "at or above"`**, **`r if (medium_winner$lbs_per_pmt[[1]] < CAR_LBS_PER_MILE) "below" else "at or above"`**, and **`r if (large_winner$lbs_per_pmt[[1]] < CAR_LBS_PER_MILE) "below" else "at or above"`** that modeled benchmark. This comparison assumes a passenger-mile would replace a solo car-mile; it is not evidence that every transit mile actually displaced driving.
+
+```{r}
+#| label: press-greenest-table
+award_summary |>
+  filter(award == "Greenest transit agency") |>
+  mutate(across(c(value, reference), ~number(.x, accuracy = 0.001, big.mark = ","))) |>
+  nice_table(title = "Greenest Agency Winners and Their Size-Class Medians",
+             source = "Sources: FTA NTD 2025; EIA SEP and fuel coefficients",
+             col_names = c("Award", "Size", "Agency", "State", "Winner", "Median", "Unit"))
+```
+
+```{r}
+#| label: fig-greenest
+#| fig-height: 6.5
+#| fig-width: 9
+# A pseudo-log y axis also displays truly zero emission estimates.
+ggplot(AGENCY, aes(x = upt, y = lbs_per_pmt)) +
+  geom_hline(yintercept = CAR_LBS_PER_MILE,
+             linetype = "dashed", color = "#c96c58") +
+  annotate("text", x = min(AGENCY$upt), y = CAR_LBS_PER_MILE,
+           vjust = -0.5, hjust = 0,
+           label = "Modeled solo driving", color = "#c96c58", size = 3.8) +
+  geom_point(aes(color = size), alpha = 0.55) +
+  geom_point(data = greenest, color = "black", size = 3,
+             shape = 21, fill = "#368b77") +
+  geom_label_repel(data = greenest, aes(label = str_wrap(display_agency(agency), 25)),
+                   size = 3.2, min.segment.length = 0) +
+  scale_x_log10(labels = label_number(scale_cut = cut_short_scale())) +
+  scale_y_continuous(trans = scales::pseudo_log_trans(sigma = 0.01, base = 10)) +
+  scale_color_manual(values = c("#c6dbe9", "#73a3ce", "#416f9b")) +
+  labs(title = "Transit Emissions Intensity versus Modeled Solo Driving",
+       subtitle = "One point per eligible agency; three size-class winners highlighted",
+       x = "Annual unlinked passenger trips (log scale)",
+       y = "lbs CO2 per passenger-mile (pseudo-log scale)", color = NULL,
+       caption = "Sources: FTA NTD 2025; EIA SEP; EIA CO2 coefficients;\nNHTSA 2026 final rule (34.9 mpg projection for MY2031)") +
+  theme_gta()
+```
+
+## Biggest Savings per Rider 
+
+The **Biggest Savings per Rider** award recognizes the highest modeled CO₂ savings per unlinked passenger trip. To estimate this quantity, the analysis first calculates hypothetical car emissions by multiplying passenger-miles by the solo-driving benchmark, subtracts the agency's modeled transit emissions, and divides the difference by its number of boardings. A higher positive value indicates greater potential CO₂ savings per boarding under that hypothetical replacement scenario.
+
+The winner is **`r display_agency(best_per_trip$agency[[1]])` (`r best_per_trip$state[[1]]`)**, with **`r number(best_per_trip$avoided_per_trip[[1]], accuracy = 0.001)` lbs CO₂ modeled as avoided per trip**, compared with a median of **`r number(trip_median, accuracy = 0.001)` lbs per trip** across all eligible agency–state records. This award provides a different perspective from emissions per passenger-mile: an agency serving longer trips can show more modeled savings per boarding even if its CO₂ per passenger-mile is not the lowest. Routes, travel distances, ridership patterns, and the assumption of solo-car substitution therefore matter when interpreting the rankings.
+
+```{r}
+#| label: press-per-trip-table
+award_summary |>
+  filter(award == "Biggest savings per rider") |>
+  mutate(across(c(value, reference), ~number(.x, accuracy = 0.001, big.mark = ","))) |>
+  nice_table(title = "Savings per Passenger Trip: Winner and Reference",
+             source = "Sources: FTA NTD 2025; EIA; modeled solo-car scenario",
+             col_names = c("Award", "Group", "Agency", "State", "Winner", "Median", "Unit"))
+```
+
+```{r}
+#| label: fig-savings-per-rider
+#| fig-width: 9
+#| fig-height: 6.5
+# Highlight the original-award winner against the top 10 and the full peer median.
+top_savers <- AGENCY |>
+  slice_max(avoided_per_trip, n = 10, with_ties = FALSE) |>
+  mutate(label = str_wrap(display_agency(agency), width = 34),
+         highlighted = NTD_ID == best_per_trip$NTD_ID[[1]])
+
+ggplot(top_savers,
+       aes(x = reorder(label, avoided_per_trip), y = avoided_per_trip)) +
+  geom_col(aes(fill = highlighted), show.legend = FALSE) +
+  geom_hline(yintercept = trip_median, linetype = "dashed", color = "#c96c58") +
+  geom_text(aes(label = number(avoided_per_trip, accuracy = 0.01)),
+            hjust = -0.08, size = 3.2) +
+  coord_flip() +
+  scale_fill_manual(values = c(`FALSE` = "#9cc3c0", `TRUE` = "#368b77")) +
+  scale_y_continuous(labels = label_number(accuracy = 0.1),
+                     expand = expansion(mult = c(0.02, 0.18))) +
+  labs(title = "Top 10 Agencies: Modeled CO2 Savings per Rider Trip",
+       subtitle = "Dashed line = eligible-agency median; green bar = winning agency",
+       x = NULL, y = "lbs CO2 avoided per unlinked passenger trip",
+       caption = "Sources: FTA NTD 2025, EIA state electricity and fuel CO2 coefficients;\nsolo-driver scenario uses NHTSA MY2031 projected 34.9 mpg (not actual 2025 mpg)") +
+  theme_gta()
+```
+
+## Extra Credit Opportunity #02: Hilarity Ensues — Creative Award Analysis
+
+### The Megawatt-Mile Medal: Electric Transit That Goes the Distance
+
+This bonus award celebrates **scale of passenger service delivered with reported electric power alone**, rather than simply the lowest emissions intensity. A candidate must pass the standard GTA eligibility screening, report positive electric battery or propulsion energy, and have **no reported combustion gallons or hydrogen consumption across its agency-level NTD energy records**. Among qualifying agencies, the winner is the one with the most passenger-miles. This differs from the Greenest Transit Agency award because it rewards the *volume of passenger transportation* provided by a reported electric-only energy portfolio, rather than the smallest estimated CO₂ amount per passenger-mile.
+
+
+
+```{r}
+#| label: extra-credit-creative-metric
+# An award that is NOT a restatement of the lowest lbs per passenger-mile:
+# the most passenger-miles delivered by an eligible agency whose NTD fuel
+# report contains electric power but no reported combustion fuel or hydrogen.
+# Zero reported combustion is not the same as zero upstream grid emissions.
+ENERGY_REPORTING_BY_AGENCY <- NTD_ENERGY |>
+  mutate(combustion_gallons = rowSums(across(all_of(GALLON_COLS))),
+         electric_kwh = rowSums(across(all_of(KWH_COLS)))) |>
+  group_by(NTD_ID) |>
+  summarize(combustion_gallons = sum(combustion_gallons),
+            electric_kwh = sum(electric_kwh),
+            hydrogen_kg = sum(`Kilograms of Hydrogen`),
+            .groups = "drop")
+
+ALL_ELECTRIC_CANDIDATES <- AGENCY |>
+  inner_join(ENERGY_REPORTING_BY_AGENCY, by = "NTD_ID") |>
+  filter(combustion_gallons == 0, hydrogen_kg == 0, electric_kwh > 0)
+
+if (nrow(ALL_ELECTRIC_CANDIDATES) > 0) {
+  electric_scale_winner <- ALL_ELECTRIC_CANDIDATES |>
+    slice_max(pmt, n = 1, with_ties = FALSE)
+
+  electric_scale_winner |>
+    transmute(agency, state, size,
+              winner_passenger_miles = fmt_short(pmt),
+              median_eligible_electric_passenger_miles =
+                fmt_short(median(ALL_ELECTRIC_CANDIDATES$pmt)),
+              lbs_co2_per_passenger_mile = number(lbs_per_pmt, accuracy = 0.001)) |>
+    nice_table(title = "Bonus Award: The All-Electric Scale Leader",
+               source = paste0(
+                 "Sources: FTA NTD 2025 energy/service; EIA SEP. ",
+                 "No reported combustion gallons; electricity still has grid emissions."),
+               col_names = c("Agency", "State", "Agency size", "Passenger-miles",
+                             "Peer median passenger-miles", "lbs CO2 / passenger-mile"))
+} else {
+  warning("No all-electric agency satisfies the eligibility criteria; do not award this prize.")
+}
+```
+
+**Result:** `r if (nrow(ALL_ELECTRIC_CANDIDATES) > 0) paste0(display_agency(electric_scale_winner$agency[[1]]), " (", electric_scale_winner$state[[1]], ") is the Megawatt-Mile Medal winner with ", fmt_short(electric_scale_winner$pmt[[1]]), " passenger-miles, compared with a median of ", fmt_short(median(ALL_ELECTRIC_CANDIDATES$pmt)), " for qualifying agencies. Its modeled electricity-related intensity is ", number(electric_scale_winner$lbs_per_pmt[[1]], accuracy = 0.001), " lbs CO₂/passenger-mile.") else "No agency satisfies all of the bonus award's electric-only energy reporting and eligibility criteria, so this award cannot be given for the available dataset."` Even if no fossil fuel is reported for an agency, power generation can still create upstream CO₂ emissions, so the label **electric-only** does not mean *zero emissions*.
+
+
+
+# Sources
+
+
+- **Federal Transit Administration (FTA).** [2025 NTD Energy Consumption](https://www.transit.dot.gov/ntd/data-product/2025-annual-database-energy-consumption).
+
+- **U.S. Department of Transportation.** [2025 NTD Service by Mode](https://data.transportation.gov/Public-Transit/NTD-Annual-Data-View-Service-by-Mode-/4fir-qbim/about_data).
+
+- **Federal Transit Administration (FTA).** [National Transit Database Glossary](https://www.transit.dot.gov/ntd/national-transit-database-ntd-glossary).
+
+- **U.S. Energy Information Administration (EIA).** [2024 State Electricity Profiles](https://www.eia.gov/electricity/state/).
+
+- **U.S. Energy Information Administration (EIA).** [Carbon Dioxide Emissions Coefficients](https://www.eia.gov/environment/emissions/co2_vol_mass.php).
+
+- **U.S. Environmental Protection Agency (EPA).** [2025 GHG Emission Factors](https://www.epa.gov/system/files/documents/2025-01/ghg-emission-factors-hub-2025.pdf).
+
+- **National Highway Traffic Safety Administration (NHTSA).** [Corporate Average Fuel Economy](https://www.nhtsa.gov/laws-regulations/corporate-average-fuel-economy).
+
+
+::: {.callout-note title="AI Usage Statement" collapse="true"}
+
+- ChatGPT: Created the original code template.
+- Claude (code review): Found errors in the code.
+- Claude (code writing): Helped revise the R code.
+
+:::
+
+```{=html}
+<!-- Interactive chapter navigation. This code changes only the right-side TOC. -->
+<script>
+(function () {
+  function setupChapterNavigation() {
+    var toc = document.querySelector('#quarto-margin-sidebar nav#TOC') || document.querySelector('nav#TOC');
+    if (!toc || toc.classList.contains('mp02-accordion-ready')) return;
+    var rootList = Array.from(toc.children).find(function (el) { return el.tagName === 'UL'; });
+    if (!rootList) return;
+    toc.classList.add('mp02-accordion-ready');
+
+    Array.from(toc.querySelectorAll('li')).forEach(function (item) {
+      var nested = Array.from(item.children).find(function (el) { return el.tagName === 'UL'; });
+      var link = Array.from(item.children).find(function (el) { return el.tagName === 'A'; });
+      if (!nested || !link) return;
+
+      var toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'mp02-chapter-toggle';
+      var label = link.textContent.trim();
+      function setOpen(isOpen) {
+        nested.classList.toggle('mp02-chapter-open', isOpen);
+        nested.classList.toggle('mp02-chapter-closed', !isOpen);
+        toggle.setAttribute('aria-expanded', String(isOpen));
+        toggle.setAttribute('aria-label', (isOpen ? 'Collapse ' : 'Expand ') + label);
+        toggle.setAttribute('title', (isOpen ? 'Collapse ' : 'Expand ') + label);
+      }
+      setOpen(false);
+      item.classList.add('mp02-has-children');
+      item.insertBefore(toggle, link);
+      toggle.addEventListener('click', function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        setOpen(toggle.getAttribute('aria-expanded') !== 'true');
+      });
+      // Clicking a chapter name also navigates to it and opens its children.
+      link.addEventListener('click', function () { setOpen(true); });
+    });
+
+    var controls = document.createElement('div');
+    controls.className = 'mp02-toc-controls';
+    var visibilityButton = document.createElement('button');
+    visibilityButton.type = 'button';
+    visibilityButton.className = 'mp02-toc-visibility';
+    visibilityButton.textContent = 'Hide navigation';
+    visibilityButton.setAttribute('aria-expanded', 'true');
+    visibilityButton.addEventListener('click', function () {
+      var hide = !toc.classList.contains('mp02-toc-hidden');
+      toc.classList.toggle('mp02-toc-hidden', hide);
+      visibilityButton.textContent = hide ? 'Show navigation' : 'Hide navigation';
+      visibilityButton.setAttribute('aria-expanded', String(!hide));
+    });
+    controls.appendChild(visibilityButton);
+    toc.insertBefore(controls, rootList);
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', setupChapterNavigation);
+  } else {
+    setupChapterNavigation();
+  }
+})();
+</script>
+```
