@@ -1,5 +1,1220 @@
 ---
-title: "Mini-Project Placeholder"
+title: "STA 9750 Mini-Project #03"
+subtitle: "Where My People At?"
+author: "Damir Stepanovic"
+date: today
+format:
+  html:
+    toc: true
+    toc-title: Chapters
+    code-fold: true
+    code-tools: true
+    embed-resources: true
+    include-in-header:
+      text: |
+        <style>
+          main a:not(.anchorjs-link),
+          main a:not(.anchorjs-link):visited {
+            color: #596579;
+            text-decoration: underline;
+          }
+          main a:not(.anchorjs-link):hover,
+          main a:not(.anchorjs-link):focus-visible {
+            color: #212529;
+          }
+        </style>
+execute:
+  warning: false
+  message: false
 ---
 
-This is a placeholder for STA9750 Mini-Project 3. Check back soon for more!
+## Introduction
+
+
+The United States is home to diverse communities whose geographic distribution reflects different patterns of settlement and urban development. Understanding where people live requires looking beyond population totals to consider their share of the local population, the characteristics of their neighborhoods, and the housing and infrastructure available to them. This mini project 03 focuses on residents of Mexican origin, examining their geographic distribution across the United States and, more specifically, across the five boroughs of New York City.
+
+The analysis combines three main data sources: 
+
+- the [2024 American Community Survey (ACS) five-year estimates](#source-acs)
+- New York City's [Neighborhood Tabulation Area (NTA) boundaries](#source-nta)
+- [Primary Land Use Tax Lot Output (PLUTO) dataset](#source-pluto). 
+
+
+The analysis begins with data acquisition, cleaning, and spatial integration, followed by exploratory statistical analysis and geographic visualization. It concludes with an atlas-style examination of Mexican-origin communities and an exploration of neighborhood-level housing and income characteristics. 
+
+## Data Acquisition
+
+### Task 0: Census API Key
+
+Establishes the environment for the analysis. The required R packages provide tools for Census data retrieval, data manipulation, spatial analysis and presentation. The Census API key is read from a private environment variable, and a local cache prevents data from being downloaded again each time the report is rendered.
+
+```{r}
+
+# TASK 0: Set up the tools needed for the analysis.
+# Load packages for data manipulation, Census requests, maps, tables,
+# formatting and HTTP downloads. Retrieve the API key securely,
+# then define reusable functions for caching and preparing ACS estimates.
+
+library(tidyverse)
+library(tidycensus)
+library(sf)
+library(gt)
+library(scales)
+library(httr2)
+
+# Key setup is performed outside the report, so no secret appears in HTML
+# or source control. A private .census_api_key file also works across
+# separate RStudio and Quarto R processes.
+valid_census_key <- function(x) {
+  length(x) == 1L && !is.na(x) &&
+    grepl("^[[:xdigit:]]{40}$", trimws(x))
+}
+
+# Try locations independent of the R session's inherited environment.
+input_path <- tryCatch(knitr::current_input(dir = TRUE),
+                       error = function(e) "")
+input_dir <- if (length(input_path) == 1L && nzchar(input_path)) {
+  dirname(normalizePath(input_path, mustWork = FALSE))
+} else {
+  getwd()
+}
+
+key_dirs <- unique(c(getwd(), input_dir,
+                     Sys.getenv("QUARTO_PROJECT_DIR"), path.expand("~")))
+key_dirs <- key_dirs[nzchar(key_dirs)]
+key_paths <- file.path(key_dirs, ".census_api_key")
+
+for (key_path in key_paths[file.exists(key_paths)]) {
+  candidate <- tryCatch(trimws(readLines(key_path, n = 1L, warn = FALSE)),
+                        error = function(e) character())
+  if (valid_census_key(candidate)) {
+    Sys.setenv(CENSUS_API_KEY = candidate)
+    break
+  }
+}
+
+# Fall back to the original environment variable / installed Census key.
+if (!valid_census_key(Sys.getenv("CENSUS_API_KEY"))) {
+  env_file <- path.expand("~/.Renviron")
+  if (file.exists(env_file)) {
+    invisible(readRenviron(env_file))
+  }
+}
+
+if (!valid_census_key(Sys.getenv("CENSUS_API_KEY"))) {
+  stop(paste(
+    "Census API key not found.",
+    "Run the private key setup in the RStudio Console",
+    "and select this QMD file when prompted.",
+    "Do not paste the key into the report itself."
+  ))
+}
+
+
+# Store downloaded data locally to avoid repeated requests.
+data_dir <- "data/mp03"
+dir.create(data_dir, recursive = TRUE, showWarnings = FALSE)
+options(tigris_use_cache = TRUE, timeout = 600)
+
+# Use ACS five-year estimates consistently at every geographic level.
+year <- 2024
+# B01003_001 measures total population; B03001_004 measures Mexican origin.
+vars <- c(total = "B01003_001", mexican = "B03001_004")
+
+# Read a saved result if it exists; otherwise download and save it.
+cache <- function(name, fetch) {
+  path <- file.path(data_dir, paste0(name, ".rds"))
+  if (!file.exists(path)) {
+    value <- fetch()
+    saveRDS(value, path)
+  }
+  readRDS(path)
+}
+
+# Use one reusable wrapper to keep Census requests and cache naming consistent.
+acs <- function(name, geography, ..., geometry = FALSE) {
+  cache(paste0(name, "_", year), function() {
+    get_acs(geography = geography, variables = vars, year = year,
+            survey = "acs5", output = "wide",
+            geometry = geometry, ...)
+  })
+}
+
+# Convert invalid estimates to missing values and calculate shares safely.
+clean <- function(x) {
+  x |> mutate(
+    total = if_else(totalE >= 0, totalE, NA_real_),
+    mexican = if_else(mexicanE >= 0, mexicanE, NA_real_),
+    share = if_else(total > 0, mexican / total, NA_real_)
+  )
+}
+
+sum_known <- function(x) {
+  if (all(is.na(x))) NA_real_ else sum(x, na.rm = TRUE)
+}
+
+pretty <- function(x) {
+  x |> gt() |> opt_row_striping() |>
+    tab_options(table.font.size = px(14))
+}
+
+map_theme <- theme_void(base_size = 12) +
+  theme(legend.position = "right",
+        plot.title = element_text(face = "bold"),
+        plot.caption = element_text(color = "grey40"))
+```
+
+### Task 1: CBSA Population Breakdown
+
+Core-Based Statistical Areas (CBSAs) provide a consistent geographic framework for comparing metropolitan communities across the United States. The 2024 ACS supplies the total population and Mexican-origin population for each area, allowing both the number of residents and their percentage of the local population to be examined.
+
+```{r}
+
+
+# TASK 1: Obtain total and Mexican-origin population for each US CBSA.
+# Request geographic boundaries so we can map metropolitan areas later.
+# Calculate the population share and keep metropolitan (not micropolitan) areas.
+
+metro <- acs("metro", "cbsa", geometry = TRUE) |> clean()
+# Restrict metropolitan rankings to the US, excluding Puerto Rico.
+msa <- metro |>
+  filter(str_detect(NAME, "Metro Area"),
+         !str_detect(NAME, ", PR( Metro Area)?$"))
+```
+
+The dataset contains `r comma(nrow(metro))` CBSAs, including `r comma(nrow(msa))` US metropolitan areas retained for comparison. Using both the Mexican-origin population count and its share allows the analysis to distinguish the size of a community from its relative concentration.
+
+
+
+### Task 2: NYC Tract Population Breakdown
+
+The five NYC boroughs are selected using their county FIPS codes. Census tract estimates provide detailed population and demographic information, while tract geometries and official land area support spatial joins and geographic density calculations. Each tract is identified by its Census GEOID.
+
+```{r}
+
+# TASK 2: Obtain the same population measures at the NYC tract level.
+# Use the five boroughs' county FIPS codes to restrict the Census request.
+# Standardize the coordinate system and validate the tract geometries
+# before performing spatial joins.
+
+nyc_counties <- c("005", "047", "061", "081", "085")
+# Keep TIGER's ALAND variable (land area measured in square meters).
+# A distinct cache name prevents reuse of data without ALAND.
+tract_raw <- acs("nyc_tract_land", "tract", state = "NY",
+                 county = nyc_counties, geometry = TRUE, keep_geo_vars = TRUE)
+# With keep_geo_vars, tidycensus may label the Census name as NAME.y.
+if ("NAME.y" %in% names(tract_raw)) {
+  tract_raw <- tract_raw |> rename(Shape_name = NAME.x, NAME = NAME.y)
+}
+tract <- tract_raw |>
+  select(GEOID, NAME, ALAND, totalE, totalM, mexicanE, mexicanM) |>
+  clean() |> st_transform(2263) |> st_make_valid()
+stopifnot(!anyDuplicated(tract$GEOID))
+```
+
+The five-borough dataset contains `r comma(nrow(tract))` Census tracts with an estimated combined population of `r comma(sum(tract$total, na.rm = TRUE))`, of whom `r comma(sum(tract$mexican, na.rm = TRUE))` are of Mexican origin. These tract-level estimates provide the geographic detail needed to identify variation within the city.
+
+
+
+### Task 3: NYC NTAs
+
+Neighborhood Tabulation Areas (NTAs) are statistical geographic boundaries maintained by NYC City Planning. The shapefile from NYC Open Data supplies neighborhood names, identifiers and polygons that allow tract-level Census statistics to be presented at a more recognizable neighborhood scale.
+
+```{r}
+
+# TASK 3: Download the NYC 2020 Neighborhood Tabulation Area shapefile.
+# Reuse a cached file when available, extract the shapefile, harmonize
+# column names and keep only neighborhood identifiers and geometry.
+
+load_nyc_nta <- function() {
+  dir.create(data_dir, recursive = TRUE, showWarnings = FALSE)
+  cache("nta", function() {
+    zip <- file.path(data_dir, "nta.zip")
+    folder <- file.path(data_dir, "nta")
+    # Download the shapefile archive only when it has not been cached.
+    if (!file.exists(zip)) {
+      download.file(
+        "https://data.cityofnewyork.us/api/geospatial/9nt8-h7nd?method=export&format=Shapefile",
+        zip, mode = "wb")
+    }
+    dir.create(folder, showWarnings = FALSE)
+    unzip(zip, exdir = folder)
+    shp <- list.files(folder, pattern = "\\.shp$", recursive = TRUE,
+                      full.names = TRUE, ignore.case = TRUE)
+    stopifnot(length(shp) > 0)
+    # Standardize shapefile attribute names and use NYC State Plane coordinates.
+    st_read(shp[1], quiet = TRUE) |>
+      rename_with(tolower) |>
+      rename(NTA2020 = nta2020, NTAName = ntaname) |>
+      select(NTA2020, NTAName) |> st_transform(2263) |> st_make_valid()
+  })
+}
+nta <- load_nyc_nta()
+```
+
+The neighborhood boundary dataset contains `r comma(nrow(nta))` NTAs. These statistical boundaries make the tract-level results easier to communicate, although NTAs do not necessarily correspond exactly to residents own definitions of neighborhoods.
+
+
+
+### Task 4: Aggregate Tracts to Neighborhoods
+
+Census tracts are assigned to the NTA with which they have the greatest spatial overlap. Total and Mexican-origin populations are summed within each neighborhood before percentages are calculated, ensuring the neighborhood share is based on population counts rather than an unweighted average of tract percentages.
+
+```{r}
+
+# TASK 4: Associate Census tracts with NYC neighborhoods.
+# Assign each tract to the NTA with which it has the largest overlap.
+# Sum population counts by NTA; compute the share from the summed counts,
+# rather than averaging tract percentages.
+
+tract_nta <- st_join(tract, nta, largest = TRUE)
+stopifnot(nrow(tract_nta) == nrow(tract),
+          !anyDuplicated(tract_nta$GEOID))
+
+# Remove geometry before aggregation to avoid unnecessary polygon unions.
+nta_counts <- tract_nta |>
+  st_drop_geometry() |> filter(!is.na(NTA2020)) |>
+  group_by(NTA2020) |>
+  summarize(total = sum_known(total), mexican = sum_known(mexican),
+            .groups = "drop")
+
+# Restore neighborhood geometry so the aggregated data can be mapped.
+nta_pop <- nta |> left_join(nta_counts, by = "NTA2020") |>
+  mutate(share = if_else(total > 0, mexican / total, NA_real_))
+
+tibble(
+  Tracts = nrow(tract_nta),
+  Matched = sum(!is.na(tract_nta$NTA2020)),
+  Unmatched = sum(is.na(tract_nta$NTA2020)),
+  Unmatched_population = sum(tract_nta$total[is.na(tract_nta$NTA2020)], na.rm = TRUE)
+) |> pretty() |> fmt_number(everything(), decimals = 0)
+```
+
+The spatial join assigns `r comma(sum(!is.na(tract_nta$NTA2020)))` of `r comma(nrow(tract_nta))` tracts (`r percent(mean(!is.na(tract_nta$NTA2020)), accuracy = .01)`) to neighborhoods. The unmatched tracts account for `r comma(sum(tract_nta$total[is.na(tract_nta$NTA2020)], na.rm = TRUE))` estimated residents. The neighborhood percentages are calculated from summed counts, avoiding distortion from averaging tract percentages; assignment by greatest overlap is an approximation where boundaries differ.
+
+
+
+### Task 5: Download PLUTO
+
+NYC PLUTO contains tax-lot records describing the city's built environment, including residential units, floor area, office space, commercial space and reported building floors. The complete dataset is retrieved through paginated API requests and cached as a CSV so that subsequent renders can reuse it.
+
+```{r}
+
+
+# TASK 5: Obtain the PLUTO property-level data using the NYC Open Data API.
+# Request only the fields required for the project to reduce download size.
+# Paginate through the entire dataset using a limit and offset, combine
+# the batches, and cache the final CSV for subsequent renders.
+
+load_pluto <- function() {
+  path <- file.path(data_dir, "pluto.csv")
+  types <- cols(
+    bbl = col_character(),
+    bct2020 = col_character(),
+    .default = col_double()
+  )
+  if (!file.exists(path)) {
+    pages <- list()
+    # Offset counts rows already downloaded; the limit sets the page size.
+    offset <- 0L
+    limit <- 50000L
+    repeat {
+      response <- request("https://data.cityofnewyork.us/resource/64uk-42ks.csv") |>
+        req_url_query(
+          `$select` = "bbl,bct2020,unitsres,resarea,officearea,comarea,numfloors",
+          `$order` = ":id", `$limit` = limit, `$offset` = offset
+        ) |>
+        req_retry(max_tries = 4) |> req_timeout(180) |> req_perform()
+
+      page <- read_csv(I(resp_body_string(response)),
+                       col_types = types, show_col_types = FALSE)
+      pages[[length(pages) + 1L]] <- page
+      if (nrow(page) < limit) break
+      offset <- offset + limit
+      Sys.sleep(0.3)
+    }
+    # Combine all pages only after the final page has been retrieved.
+    combined <- bind_rows(pages)
+    stopifnot(nrow(combined) > 0)
+    write_csv(combined, path)
+  }
+  read_csv(path, col_types = types, show_col_types = FALSE)
+}
+pluto_raw <- load_pluto()
+```
+
+PLUTO supplies `r comma(nrow(pluto_raw))` tax-lot records. These provide the housing, office, commercial floor-area and building-floor measures that complement Census population data. The property records must be aggregated before being combined with tract-level population estimates.
+
+
+
+## Data Cleaning and Preparation
+
+The PLUTO tract code combines the borough code and six-digit Census tract number. Converting this code to the eleven-digit Census GEOID allows property measures to be aggregated by tract and joined to ACS population estimates without counting the same tract population multiple times. A second join connects properties to neighborhoods.
+
+```{r}
+
+# DATA CLEANING: Align the PLUTO and Census datasets.
+# Convert the PLUTO seven-digit borough/tract code into Census GEOID.
+# Aggregate housing and floor-space measures to the tract level, then
+# join the tract and neighborhood data to calculate density measures.
+
+# BCT2020 contains one borough digit followed by a six-digit tract code.
+borough_fips <- c(`1` = "061", `2` = "005", `3` = "047",
+                  `4` = "081", `5` = "085")
+pluto <- pluto_raw |>
+  filter(str_detect(bct2020, "^[1-5][0-9]{6}$")) |>
+  mutate(GEOID = paste0("36", borough_fips[str_sub(bct2020, 1, 1)],
+                        str_sub(bct2020, 2)),
+         across(c(unitsres, resarea, officearea, comarea),
+                ~ replace_na(.x, 0)))
+
+# Each tract has many tax lots; aggregate to one row per tract before joining.
+housing <- pluto |> group_by(GEOID) |>
+  summarize(across(c(unitsres, resarea, officearea, comarea), sum),
+            .groups = "drop")
+
+# Preserve every Census tract, including those without matching PLUTO records.
+tract_full <- tract_nta |> left_join(housing, by = "GEOID") |>
+  mutate(
+    per_sqft = if_else(resarea > 0, total / resarea, NA_real_),
+    per_unit = if_else(unitsres > 0, total / unitsres, NA_real_),
+    # ALAND excludes water; convert square meters to square miles.
+    area_sqmi = as.numeric(ALAND) / (1609.344^2),
+    per_sqmi = if_else(area_sqmi > 0, total / area_sqmi, NA_real_)
+  )
+lookup <- tract_nta |> st_drop_geometry() |> select(GEOID, NTA2020, NTAName)
+lot_nta <- pluto |> left_join(lookup, by = "GEOID") |> filter(!is.na(NTA2020))
+
+tibble(
+  Total_tax_lots = nrow(pluto_raw),
+  Valid_tract_codes = nrow(pluto),
+  Matched_neighborhoods = nrow(lot_nta)
+) |> pretty() |> fmt_number(everything(), decimals = 0)
+```
+
+Of the `r comma(nrow(pluto_raw))` downloaded tax-lot records, `r comma(nrow(pluto))` have valid tract codes and `r comma(nrow(lot_nta))` are matched to neighborhoods. Aggregating property records before merging avoids duplicating Census populations. Missing PLUTO matches and zero denominators remain important limitations when comparing density and housing measures.
+
+
+
+## Data Integration and Initial Exploration
+
+### Task 6: Exploratory Data Analysis
+
+#### Q1.Which NYC census tract has the most office floor area in NYC?
+
+Office floor area is aggregated across all tax lots in each Census tract. The tract with the largest total is selected and displayed with its Census name and office square footage. This comparison measures the absolute amount of office space rather than the density of office development.
+
+```{r}
+
+
+# Q1: Identify the NYC tract containing the largest total office area.
+# Sum office floor area across properties (already done in housing),
+# select the largest total and display the tract name and square footage.
+
+office_top <- housing |> left_join(st_drop_geometry(tract) |>
+                                    select(GEOID, NAME), by = "GEOID") |>
+  slice_max(officearea, n = 1, with_ties = FALSE)
+office_top |> select(GEOID, NAME, officearea) |> pretty() |>
+  cols_label(NAME = "Census tract", officearea = "Office area (sq ft)") |>
+  fmt_number(columns = officearea, decimals = 0)
+```
+
+`r office_top$NAME[1]` (GEOID `r office_top$GEOID[1]`) has the greatest reported office floor area, with `r comma(office_top$officearea[1])` square feet. This identifies the tract with the largest absolute stock of office space, not necessarily the greatest office density or number of workers.
+
+**`r office_top$NAME[1]`:** `r comma(office_top$officearea[1])` sq ft
+
+
+
+#### Q2. Which NYC NTA has the most residential units (unitsses in PLUTO)?
+
+ Residential units are summed across properties belonging to each neighborhood. The resulting ranking identifies the NTAs with the largest housing inventories, which is distinct from population density or the number of occupied units. The table displays the ten leading neighborhoods.
+
+```{r}
+
+
+# Q2: Identify the NYC neighborhoods with the most residential units.
+# Sum housing units across tax lots in each neighborhood and rank
+# the ten neighborhoods by their residential-unit counts.
+
+units_top <- lot_nta |> group_by(NTA2020, NTAName) |>
+  summarize(units = sum(unitsres), .groups = "drop") |>
+  slice_max(units, n = 10, with_ties = FALSE)
+units_top |> pretty() |> cols_label(NTAName = "Neighborhood",
+                                  units = "Residential units") |>
+  fmt_number(columns = units, decimals = 0)
+```
+
+**`r units_top$NTAName[1]`:** `r comma(units_top$units[1])` residential units
+
+`r units_top$NTAName[1]` leads the neighborhood ranking with `r comma(units_top$units[1])` residential units. It represents the largest reported housing inventory among the matched NTAs; the ranking does not establish which neighborhood is most populous, most crowded or has the most occupied units.
+
+
+
+#### Q3.Which NYC census tract has the highest population density, measured as population per square foot of residential space? Do your answers change if you measure by population per residential unit?
+
+Two residential density measures are calculated: population per square foot of residential space and population per recorded residential unit. Their highest values are compared to determine whether the definition changes the leading tract. Group-quarters estimates provide an important check on unusually large ratios because such residents are included in total population but may not occupy conventional housing units.
+
+```{r}
+
+
+# Q3: Compare two ways of measuring residential population density.
+# Find the maximum population per residential square foot and per
+# residential unit separately, excluding invalid or zero denominators.
+
+density <- tract_full |> st_drop_geometry() |> filter(total > 0)
+density_top <- bind_rows(
+  density |> filter(is.finite(per_sqft)) |>
+    slice_max(per_sqft, n = 1, with_ties = FALSE) |>
+    transmute(metric = "Per square foot", GEOID, NAME,
+              population = total, denominator = resarea, value = per_sqft),
+  density |> filter(is.finite(per_unit)) |>
+    slice_max(per_unit, n = 1, with_ties = FALSE) |>
+    transmute(metric = "Per unit", GEOID, NAME,
+              population = total, denominator = unitsres, value = per_unit)
+)
+density_top |> pretty() |>
+  cols_label(NAME = "Census tract", denominator = "Residential sq ft or units",
+             value = "People per sq ft or unit") |>
+  fmt_number(columns = c(population, denominator), decimals = 0) |>
+  fmt_number(columns = value, decimals = 4)
+# Check whether the same tract leads under both definitions.
+tibble(Same_tract = density_top$GEOID[1] == density_top$GEOID[2]) |> pretty()
+
+# Investigate extreme densities with additional ACS group-quarters data.
+# Institutional and other group-quarters residents are included in total
+# population but are not necessarily housed in PLUTO residential units.
+group_quarters <- cache(paste0("nyc_group_quarters_", year), function() {
+  get_acs(geography = "tract", state = "NY", county = nyc_counties,
+          variables = c(group_quarters = "B26001_001"),
+          year = year, survey = "acs5", output = "wide")
+}) |> select(GEOID, group_quartersE)
+
+density_top |> distinct(GEOID, NAME, population) |>
+  left_join(group_quarters, by = "GEOID") |>
+  mutate(group_quarters = if_else(group_quartersE >= 0,
+                                 group_quartersE, NA_real_),
+         group_quarters_share = group_quarters / population) |>
+  select(NAME, population, group_quarters, group_quarters_share) |>
+  pretty() |> tab_header(title = "Group-quarters population in the highest-density tracts") |>
+  fmt_number(columns = c(population, group_quarters), decimals = 0) |>
+  fmt_percent(columns = group_quarters_share, decimals = 2)
+```
+
+The highest population per square foot occurs in `r density_top$NAME[1]`, with `r number(density_top$value[1], accuracy = .0001)` people per residential square foot. The highest population per unit occurs in `r density_top$NAME[2]`, with `r number(density_top$value[2], accuracy = .01)` people per reported residential unit. `r if (density_top$GEOID[1] == density_top$GEOID[2]) "The same tract ranks first under both definitions." else "The leading tract changes when the denominator changes."` Small residential denominators can inflate these ratios, and group-quarters residents may be counted in the population without being represented by conventional residential units. The group-quarters table therefore provides necessary context; these ratios are not direct measures of household crowding.
+
+
+
+#### Q4.What 5 metro areas, other than NYC, have the largest share of population that identify with your ancestry of interest?
+
+The Mexican-origin population is divided by total population for every metropolitan area outside NYC. Ranking these percentages identifies the five strongest local concentrations rather than the five largest communities by absolute population. Both counts and percentages are retained to support a meaningful comparison.
+
+```{r}
+
+
+# Q4: Determine which five non-NYC metropolitan areas have the
+# largest Mexican-origin share, rather than the largest absolute count.
+# Sort by the ratio of Mexican-origin population to total population.
+
+metro_rank <- msa |> st_drop_geometry() |>
+  filter(!str_detect(NAME, "^New York-Newark"), total > 0, !is.na(share)) |>
+  slice_max(share, n = 5, with_ties = FALSE)
+metro_rank |> select(NAME, total, mexican, share) |> pretty() |>
+  cols_label(NAME = "Metropolitan area", total = "Population",
+             mexican = "Mexican origin", share = "Share") |>
+  fmt_number(columns = c(total, mexican), decimals = 0) |>
+  fmt_percent(columns = share, decimals = 2) |>
+  data_color(columns = share, palette = c("#F0F9E8", "#2B8CBE"))
+```
+
+The five metropolitan areas with the highest estimated Mexican-origin shares outside the New York metro are `r paste(paste0(metro_rank$NAME, " (", percent(metro_rank$share, accuracy = .01), ")"), collapse = "; ")`. These rankings are based on the fraction of each metro's population, not on the absolute Mexican-origin population. A smaller metro can rank above a much larger metro if the group represents a greater share of its residents.
+
+
+
+#### Q5.At a not-too-granular level, describe the distribution of ancestries in a large non-NYC city of your choosing from the previous question.
+
+The most populous metropolitan area among the five leading areas is selected for a more detailed analysis. Its component counties, or county subdivisions when it consists of a single county, reveal local differences in Mexican-origin population share. The table and map show how concentration varies within the broader metropolitan region.
+
+```{r}
+# PURPOSE: Investigate variation within a single large metro from the top five.
+# WHY: The overall metro percentage can hide concentration differences
+# across individual counties or county subdivisions.
+# METHOD: Select the most populous metro in Q4, identify its component
+# counties spatially, and use county subdivisions if it contains one county.
+# OUTPUT: A local percentage table and map. Compare the highest and lowest
+# shares and distinguish local concentration from share of the metro's
+# total Mexican-origin population.
+
+# Q5: Examine how Mexican-origin population is distributed within a
+# large metro from Q4. Identify component counties, or use county subdivisions
+# if the metro is contained in one county, and map their population shares.
+
+# Choose the most populous metro among the five highest-share metros.
+selected_id <- metro_rank |> slice_max(total, n = 1, with_ties = FALSE) |>
+  pull(GEOID)
+selected <- msa |> filter(GEOID == selected_id) |> st_transform(5070)
+
+county <- acs("all_counties", "county", geometry = TRUE) |>
+  clean() |> st_transform(5070)
+# Counties are CBSA components; use representative points for assignment.
+county_points <- st_point_on_surface(st_geometry(county))
+inside <- lengths(st_intersects(county_points, selected)) > 0
+metro_counties <- county[inside, ]
+
+stopifnot(nrow(metro_counties) > 0)
+
+# County subdivisions partition their county without overlapping, unlike
+# Census places, which may omit unincorporated areas.
+if (nrow(metro_counties) == 1) {
+  metro_parts <- acs(paste0("metro_subdivisions_", selected_id),
+                     "county subdivision",
+                     state = substr(metro_counties$GEOID[1], 1, 2),
+                     county = substr(metro_counties$GEOID[1], 3, 5),
+                     geometry = TRUE) |>
+    clean() |> st_transform(5070)
+} else {
+  metro_parts <- metro_counties
+}
+
+# Display the local shares and their contribution to the metro's group count.
+metro_distribution <- metro_parts |> st_drop_geometry() |>
+  filter(total > 0, !is.na(share)) |>
+  mutate(metro_group_share = mexican / selected$mexican[1]) |>
+  arrange(desc(share))
+metro_distribution |> select(NAME, total, mexican, share, metro_group_share) |>
+  pretty() |> cols_label(NAME = "Area", share = "Local Mexican-origin share",
+                        metro_group_share = "Share of metro's Mexican-origin residents") |>
+  fmt_number(columns = c(total, mexican), decimals = 0) |>
+  fmt_percent(columns = c(share, metro_group_share), decimals = 2)
+
+tibble(
+  Metro = selected$NAME[1], Metro_share = selected$share[1],
+  Lowest_share = min(metro_distribution$share),
+  Highest_share = max(metro_distribution$share)
+) |> pretty() |> fmt_percent(columns = c(Metro_share, Lowest_share, Highest_share),
+                             decimals = 2)
+
+ggplot() +
+  geom_sf(data = selected, fill = "grey95", color = "grey50") +
+  geom_sf(data = metro_parts, aes(fill = share), color = "white", linewidth = .1) +
+  scale_fill_viridis_c(labels = label_percent(), na.value = "grey85") +
+  map_theme + labs(title = selected$NAME[1], fill = "Mexican origin",
+                   caption = "Source: ACS 2024 five-year estimates")
+```
+
+Within `r selected$NAME[1]`, the metro-wide share is `r percent(selected$share[1], accuracy = .01)`. The local shares range from `r percent(tail(metro_distribution$share, 1), accuracy = .01)` in `r tail(metro_distribution$NAME, 1)` to `r percent(metro_distribution$share[1], accuracy = .01)` in `r metro_distribution$NAME[1]`. The largest absolute Mexican-origin population among the local areas is in `r metro_distribution$NAME[which.max(metro_distribution$mexican)]` (`r comma(max(metro_distribution$mexican))` residents). The map shows relative concentrations within the metro, while the table distinguishes local shares from each area's contribution to the metro's overall Mexican-origin population.
+
+
+
+#### Q6.As a percentage of all US residents who identify with your ancestry of interest, how many live in NY and how many live in other major metro areas?
+
+Each area's Mexican-origin population is compared with the total Mexican-origin population of the United States. This common national denominator measures the distribution of the community across New York State, NYC and major metropolitan areas. State, city and metropolitan boundaries may overlap, so the percentages should not be added together.
+
+```{r}
+
+
+# Q6: Compare the number of Mexican-origin residents in New York State
+# and major metropolitan areas with the national Mexican-origin count.
+# Use the same national denominator for each geographic comparison.
+
+us <- acs("us", "us") |> clean()
+ny <- acs("ny_state", "state", state = "NY") |> clean()
+# Determine New York State’s fraction of the national Mexican-origin population.
+ny_share <- ny$mexican / us$mexican
+
+nyc_mexican <- sum(tract$mexican, na.rm = TRUE)
+ny_result <- tibble(
+  Geography = c("New York State", "New York City (five boroughs)"),
+  mexican = c(ny$mexican, nyc_mexican),
+  national_share = mexican / us$mexican
+)
+ny_metro <- msa |> st_drop_geometry() |>
+  filter(GEOID == "35620") |>
+  transmute(Geography = NAME, mexican,
+            national_share = mexican / us$mexican)
+major_metros <- msa |> st_drop_geometry() |>
+  filter(GEOID != "35620") |>
+  slice_max(mexican, n = 10, with_ties = FALSE) |>
+  transmute(Geography = NAME, mexican,
+            national_share = mexican / us$mexican)
+bind_rows(ny_result, ny_metro, major_metros) |> pretty() |>
+  tab_header(title = "Share of the national Mexican-origin population",
+             subtitle = "New York geographies and ten other metros with largest group counts") |>
+  cols_label(mexican = "Mexican-origin residents", national_share = "Share of US group") |>
+  fmt_number(columns = mexican, decimals = 0) |>
+  fmt_percent(columns = national_share, decimals = 2)
+```
+
+**New York State:** `r percent(ny_share, accuracy = 0.01)`
+
+**New York City:** `r percent(nyc_mexican / us$mexican, accuracy = 0.01)`
+
+New York State accounts for `r percent(ny_share, accuracy = .01)` of the national Mexican-origin population, while NYC's five boroughs account for `r percent(nyc_mexican / us$mexican, accuracy = .01)`. Among the other metropolitan areas, `r major_metros$Geography[1]` has the largest Mexican-origin population (`r comma(major_metros$mexican[1])` residents, or `r percent(major_metros$national_share[1], accuracy = .01)` of the national group). These percentages answer where the national community lives, rather than how concentrated it is locally. NYC, New York State and the NYC metro overlap geographically, so their shares cannot be added.
+
+
+
+#### Q7. Do we observe a roughly linear relationship between population and housing (units or area) across NYC tracts or is the relationship more complex?
+
+A scatterplot compares the number of residential units and total population across NYC Census tracts. Linear and locally smoothed curves reveal the overall relationship, while correlation, R-squared and cross-validated prediction errors provide quantitative comparisons of linear and nonlinear models. These are tract-level associations rather than evidence of a causal relationship.
+
+```{r}
+
+
+# Q7: Explore the relationship between population and housing supply.
+# Compare a linear regression with a flexible local smoother; use the
+# scatterplot, correlation and R-squared to assess whether a straight
+# line adequately describes the relationship.
+
+housing_plot <- density |> filter(unitsres > 0, is.finite(unitsres))
+# Fit a simple linear model to quantify the overall relationship.
+fit <- lm(total ~ unitsres, data = housing_plot)
+ggplot(housing_plot, aes(unitsres, total)) +
+  geom_point(alpha = .35, color = "#2878A5", size = 1.5) +
+  geom_smooth(method = "lm", se = FALSE, color = "#333333") +
+  geom_smooth(method = "loess", se = FALSE, color = "#C76827",
+              linetype = "dashed") +
+  scale_x_continuous(labels = label_comma()) +
+  scale_y_continuous(labels = label_comma()) +
+  theme_minimal(base_size = 12) +
+  labs(x = "Residential units", y = "Population",
+       title = "Population and housing across NYC tracts",
+       subtitle = "Solid: linear fit; dashed: local smoother",
+       caption = "Sources: ACS and NYC PLUTO")
+
+# Compare a straight line and quadratic model on held-out observations
+# using reproducible five-fold cross-validation, avoiding in-sample bias.
+set.seed(9750)
+folds <- sample(rep(1:5, length.out = nrow(housing_plot)))
+cv_results <- map_dfr(1:5, function(k) {
+  train <- housing_plot[folds != k, ]
+  test <- housing_plot[folds == k, ]
+  linear <- lm(total ~ unitsres, data = train)
+  quadratic <- lm(total ~ poly(unitsres, 2), data = train)
+  tibble(
+    linear_error_sq = (test$total - predict(linear, newdata = test))^2,
+    quadratic_error_sq = (test$total - predict(quadratic, newdata = test))^2
+  )
+})
+linear_rmse <- sqrt(mean(cv_results$linear_error_sq))
+quadratic_rmse <- sqrt(mean(cv_results$quadratic_error_sq))
+tibble(
+  Linear_R_squared = summary(fit)$r.squared,
+  Correlation = cor(housing_plot$unitsres, housing_plot$total),
+  Linear_RMSE = linear_rmse,
+  Quadratic_RMSE = quadratic_rmse
+) |> pretty() |> fmt_number(everything(), decimals = 3)
+
+tibble(
+  Lower_CV_RMSE = if_else(linear_rmse <= quadratic_rmse, "Linear", "Quadratic"),
+  Quadratic_RMSE_improvement = (linear_rmse - quadratic_rmse) / linear_rmse
+) |> pretty() |> fmt_percent(columns = Quadratic_RMSE_improvement, decimals = 2)
+```
+
+Across the analyzed tracts, the correlation between housing units and population is `r number(cor(housing_plot$unitsres, housing_plot$total), accuracy = .001)`, and the linear model explains `r percent(summary(fit)$r.squared, accuracy = .1)` of the observed population variation. The five-fold cross-validation RMSE is `r number(linear_rmse, accuracy = .1)` residents for the linear model and `r number(quadratic_rmse, accuracy = .1)` for the quadratic model. `r if (linear_rmse <= quadratic_rmse) "The linear model performs at least as well in this comparison, so the additional quadratic term is not supported by held-out prediction error." else paste0("The quadratic model reduces held-out prediction error by ", percent((linear_rmse - quadratic_rmse) / linear_rmse, accuracy = .1), ", indicating that a nonlinear fit offers some predictive benefit.")` The LOESS curve supplies a visual check for more complicated patterns; vacancy, household size and group quarters may explain departures from a simple relationship. The association is not causal evidence.
+
+
+
+#### Q8.What are the NTAs with highest buildings? (You can use PLUTO’s numfloors variable as a measure of height. You don’t need to get actual physical measurements.)
+
+Building height is represented by the maximum number of reported floors within each NTA. The raw ranking preserves the PLUTO values, while a sensitivity analysis separates implausibly high floor-count records from the remaining observations. The screened ranking is a diagnostic comparison rather than an official correction to PLUTO.
+
+```{r}
+
+
+# Q8: Rank NYC neighborhoods by the height of their tallest building.
+# Use the maximum number of floors observed in each neighborhood,
+# excluding missing and nonpositive floor counts.
+
+rank_floors <- function(x) {
+  x |> filter(is.finite(numfloors), numfloors > 0) |>
+    group_by(NTA2020, NTAName) |>
+    summarize(max_floors = max(numfloors), .groups = "drop") |>
+    slice_max(max_floors, n = 10, with_ties = FALSE)
+}
+
+# Preserve the requested ranking exactly as reported by PLUTO.
+tallest <- rank_floors(lot_nta)
+tallest |> pretty() |> tab_header(title = "Raw PLUTO building-floor ranking") |>
+  cols_label(NTAName = "Neighborhood", max_floors = "Maximum reported floors") |>
+  fmt_number(columns = max_floors, decimals = 2)
+
+# Inspect extreme reported floor counts rather than silently correcting them.
+# 120 is a conservative screening threshold, not an official PLUTO rule.
+floor_outliers <- lot_nta |> filter(numfloors > 120) |>
+  select(bbl, GEOID, NTAName, numfloors) |> arrange(desc(numfloors))
+floor_outliers |> pretty() |> tab_header(title = "Records exceeding 120 reported floors") |>
+  fmt_number(columns = numfloors, decimals = 2) |>
+  tab_source_note(source_note = "Screening threshold: 120 floors. Raw PLUTO values are retained.")
+
+# Sensitivity check: recalculate the ranking excluding flagged records.
+tallest_screened <- rank_floors(lot_nta |> filter(numfloors <= 120))
+tallest_screened |> pretty() |>
+  tab_header(title = "Sensitivity ranking (reported floors at most 120)") |>
+  cols_label(NTAName = "Neighborhood", max_floors = "Maximum reported floors") |>
+  fmt_number(columns = max_floors, decimals = 2)
+```
+
+The raw PLUTO ranking identifies `r tallest$NTAName[1]` with a maximum of `r number(tallest$max_floors[1], accuracy = .01)` reported floors. There are `r comma(nrow(floor_outliers))` records reporting more than 120 floors. After excluding those flagged records, `r tallest_screened$NTAName[1]` leads with `r number(tallest_screened$max_floors[1], accuracy = .01)` floors. These are reported floor counts, not independently verified building heights; the screened results show how the ranking depends on extreme observations.
+
+
+
+#### Q9.Visualize how population density varies across NYC?
+
+Two geographic maps illustrate different dimensions of population density. Population per land square mile describes the physical concentration of residents, while population per residential unit relates residents to available housing. The maps use separate numerical scales because their denominators represent different concepts.
+
+```{r}
+#| fig-width: 9
+#| fig-height: 7
+# OUTPUT: Compare the geographic patterns using the legends; missing data
+# are shown in gray. The maps use distinct units and must not be compared
+# as if the fill colors represented the same numerical quantity.
+
+# Q9: Visualize differences in residential density across NYC tracts.
+# Map population per land square mile and population per residential unit
+# separately; use a square-root color scale to make skewed values readable.
+
+ggplot(tract_full) +
+  geom_sf(aes(fill = per_sqmi), color = NA) +
+  scale_fill_viridis_c(na.value = "grey90", trans = "sqrt",
+                       labels = label_comma()) +
+  map_theme +
+  labs(title = "Population density across New York City",
+       fill = "People per sq mile",
+       caption = "Sources: ACS 2024 and Census TIGER/Line land area (ALAND).")
+
+ggplot(tract_full) +
+  geom_sf(aes(fill = per_unit), color = NA) +
+  scale_fill_viridis_c(na.value = "grey90", trans = "sqrt") +
+  map_theme +
+  labs(title = "Population per residential unit",
+       fill = "People / unit", caption = "Sources: ACS and NYC PLUTO")
+
+# Identify the most densely populated tracts using land area.
+density |> filter(is.finite(per_sqmi)) |>
+  slice_max(per_sqmi, n = 5, with_ties = FALSE) |>
+  select(NAME, total, area_sqmi, per_sqmi) |> pretty() |>
+  cols_label(NAME = "Census tract", per_sqmi = "People per land sq mile") |>
+  fmt_number(columns = c(total, per_sqmi), decimals = 0) |>
+  fmt_number(columns = area_sqmi, decimals = 4)
+```
+
+The highest estimated land-area density among populated tracts is in `r (density |> filter(is.finite(per_sqmi)) |> slice_max(per_sqmi, n = 1, with_ties = FALSE) |> pull(NAME))`, with `r comma(max(density$per_sqmi[is.finite(density$per_sqmi)]), accuracy = 1)` people per land square mile. 
+The population-per-unit map measures something different: the number of residents relative to the reported housing inventory. 
+
+
+
+
+#### Q10.How many New Yorkers live in areas that could be described as ‘primarily commercial’? (This one is particularly open-ended.) 
+
+
+Tracts are classified as primarily commercial when their commercial floor area exceeds their residential floor area. Their populations are summed and compared with the total NYC population. A stricter classification requiring more than 75% of combined commercial and residential floor area to be commercial illustrates how the result depends on the selected definition.
+
+```{r}
+
+# Q10: Estimate how many NYC residents live in predominantly commercial areas.
+# Classify tracts as commercial when their commercial floor area exceeds
+# residential floor area, sum their populations and divide by the NYC total.
+
+# Definition: a tract's commercial floor area exceeds its residential area.
+commercial <- density |> filter(comarea > resarea, comarea > 0)
+commercial_population <- sum(commercial$total, na.rm = TRUE)
+nyc_population <- sum(tract$total, na.rm = TRUE)
+commercial_share <- commercial_population / nyc_population
+
+tibble(
+  Commercial_tracts = nrow(commercial),
+  Residents = commercial_population,
+  NYC_share = commercial_share,
+  Matched_housing_population = sum(density$total[!is.na(density$comarea)])
+) |> pretty() |>
+  fmt_number(columns = c(Commercial_tracts, Residents,
+                          Matched_housing_population), decimals = 0) |>
+  fmt_percent(columns = NYC_share, decimals = 2)
+
+# Compare the primary definition to a stricter threshold: 75% of the
+# combined commercial and residential floor area is commercial.
+commercial_sensitivity <- density |>
+  filter(comarea + resarea > 0) |>
+  mutate(com_fraction = comarea / (comarea + resarea)) |>
+  filter(com_fraction > .75)
+tibble(
+  Definition = c("More than half", "More than 75%"),
+  Residents = c(commercial_population, sum(commercial_sensitivity$total)),
+  Share_of_NYC = Residents / nyc_population
+) |> pretty() |> fmt_number(columns = Residents, decimals = 0) |>
+  fmt_percent(columns = Share_of_NYC, decimals = 2)
+```
+
+**Residents in primarily commercial tracts:** `r comma(commercial_population)`  
+
+**Percentage of NYC population:** `r percent(commercial_share, accuracy = 0.01)`
+
+Under the primary commercial-floor-area definition, `r comma(commercial_population)` people in `r comma(nrow(commercial))` tracts live in areas where reported commercial floor area exceeds residential floor area (`r percent(commercial_share, accuracy = .01)` of NYC). Using the stricter 75% threshold gives `r comma(sum(commercial_sensitivity$total, na.rm = TRUE))` residents (`r percent(sum(commercial_sensitivity$total, na.rm = TRUE) / nyc_population, accuracy = .01)`). The estimate depends on this definition; commercial and residential uses coexist, and missing PLUTO matches (`r comma(sum(density$total[is.na(density$comarea)], na.rm = TRUE))` residents in populated tracts) cannot be classified by this method.
+
+
+## Task 7: Atlas of American Communities Entry
+
+
+The atlas section assembles demographic evidence at the neighborhood, borough, city, state and national levels. Its tables distinguish the absolute size of the Mexican-origin community from its local population share. The two geographic maps and additional Census housing and income measures provide supporting material for the student's own historical and demographic narrative.
+
+
+The historical presence of Mexican-American communities in the United States dates back to the Treaty of Guadalupe Hidalgo in 1848 ([Library of Congress, Becoming Part of the United States](#source-loc-1848)). Migration increased during the Mexican Revolution ([Library of Congress, A Growing Community](#source-loc-revolution)) and through employment opportunities created by the Bracero Program in 1942 ([Library of Congress, Expansion and Expulsion](#source-loc-bracero)). These developments contributed to the establishment of Mexican-American communities, particularly in Texas and California. New York City experienced substantial growth in its Mexican immigrant population during the late 1980s and 1990s ([NYC Department of City Planning, 2026](#source-dcp-history)). This historical background helps explain the differences between longstanding Mexican-American communities in the southwestern United States and more recently established communities in New York City.
+
+```{r}
+
+
+# Prepare numerical evidence for the Atlas entry.
+# Compare Mexican-origin population totals and shares at city, state
+# and national levels, and identify NYC neighborhoods with the largest counts.
+
+nyc_mexican <- sum(tract$mexican, na.rm = TRUE)
+nyc_share <- nyc_mexican / nyc_population
+
+tibble(
+  Geography = c("New York City", "New York State", "United States"),
+  Population = c(nyc_population, ny$total, us$total),
+  Mexican_origin = c(nyc_mexican, ny$mexican, us$mexican)
+) |> mutate(Share = Mexican_origin / Population) |> pretty() |>
+  fmt_number(columns = c(Population, Mexican_origin), decimals = 0) |>
+  fmt_percent(columns = Share, decimals = 2)
+
+atlas_neighborhoods <- nta_pop |> st_drop_geometry() |>
+  filter(total > 0, !is.na(share)) |>
+  slice_max(mexican, n = 10, with_ties = FALSE)
+atlas_neighborhoods |> select(NTAName, total, mexican, share) |> pretty() |>
+  cols_label(NTAName = "Neighborhood") |>
+  fmt_number(columns = c(total, mexican), decimals = 0) |>
+  fmt_percent(columns = share, decimals = 2)
+
+# Borough data provide more evidence for the student's own final narrative.
+tract |> st_drop_geometry() |>
+  mutate(Borough = recode(substr(GEOID, 3, 5),
+    "005" = "Bronx", "047" = "Brooklyn", "061" = "Manhattan",
+    "081" = "Queens", "085" = "Staten Island")) |>
+  group_by(Borough) |>
+  summarize(Population = sum_known(total), Mexican_origin = sum_known(mexican),
+            .groups = "drop") |>
+  mutate(Share = Mexican_origin / Population) |>
+  arrange(desc(Mexican_origin)) |> pretty() |>
+  fmt_number(columns = c(Population, Mexican_origin), decimals = 0) |>
+  fmt_percent(columns = Share, decimals = 2)
+```
+
+The NYC map displays the estimated Mexican-origin share of total population for each neighborhood. By mapping percentages rather than absolute counts, it allows neighborhoods of different population sizes to be compared on the same basis. The accompanying count tables are necessary to distinguish concentration from community size.
+
+```{r}
+#| fig-width: 9
+#| fig-height: 7
+# MAP 1: Show Mexican-origin population as a proportion of all
+# residents within each NYC neighborhood. Map the NTA-level shares
+# from Task 4 so that differently sized neighborhoods can be compared.
+
+ggplot(nta_pop) +
+  geom_sf(aes(fill = share), color = "white", linewidth = .12) +
+  scale_fill_viridis_c(labels = label_percent(), na.value = "grey90") +
+  map_theme +
+  labs(title = "Mexican-origin communities in New York City",
+       fill = "Population share", caption = "Sources: ACS 2024; NYC DCP")
+```
+
+The national map places the NYC analysis in the context of metropolitan areas across the contiguous United States. Metropolitan areas are colored according to their estimated Mexican-origin population share, while state boundaries provide geographical reference. The map highlights regional concentration rather than the proportion of the national community living in each metro.
+
+```{r}
+#| fig-width: 10
+#| fig-height: 6
+
+# MAP 2: Show Mexican-origin population shares across US metros.
+# Add state boundaries for context and color metropolitan areas according
+# to their share. Exclude Alaska and Hawaii only from the contiguous-US map.
+
+# The map shows the contiguous United States; rankings retain AK and HI.
+states <- cache(paste0("states_", year), function() {
+  tigris::states(cb = TRUE, year = year, progress_bar = FALSE)
+}) |> filter(!STUSPS %in% c("AK", "HI", "PR", "VI", "GU", "MP", "AS")) |>
+  st_transform(5070)
+metro_map <- msa |>
+  filter(!str_detect(NAME, ", (AK|HI|PR)( Metro Area)?$")) |>
+  st_transform(5070)
+
+ggplot() +
+  geom_sf(data = states, fill = "grey96", color = "grey75", linewidth = .2) +
+  geom_sf(data = metro_map, aes(fill = share), color = NA) +
+  scale_fill_viridis_c(labels = label_percent(), na.value = "grey85") +
+  map_theme +
+  labs(title = "Mexican-origin population across US metropolitan areas",
+       fill = "Population share",
+       caption = "Source: ACS 2024 five-year estimates; contiguous US")
+```
+
+
+The atlas tables show an estimated `r comma(nyc_mexican)` Mexican-origin residents in NYC (`r percent(nyc_share, accuracy = .01)` of all city residents), compared with `r percent(ny$mexican / ny$total, accuracy = .01)` statewide and `r percent(us$mexican / us$total, accuracy = .01)` nationally. The neighborhood with the largest estimated Mexican-origin count is `r atlas_neighborhoods$NTAName[1]`, with `r comma(atlas_neighborhoods$mexican[1])` residents. The neighborhood map portrays variation in local population shares, whereas the national map provides a broader metropolitan comparison. Together with the tables, these maps demonstrate the importance of distinguishing geographic concentration from absolute community size. They describe one ACS five-year period, not historical change or reasons for settlement.
+
+## Extra Credit Opportunities
+
+### Extra Credit Opportunity #01: Interactive Graphics
+
+#### Interactive scatterplot of Mexican-origin communities
+
+The interactive scatterplot compares total neighborhood population with the Mexican-origin population count. Color indicates the local percentage, and hovering over a point reveals the neighborhood name, counts and share. This makes communities of similar size easier to distinguish without searching a separate table.
+
+```{r}
+
+
+# Install these packages in the RStudio Console if not installed:
+# install.packages(c("ggiraph", "patchwork"))
+library(ggiraph)
+library(patchwork)
+
+interactive_nta <- nta_pop |>
+  filter(total > 0, is.finite(share), !is.na(NTA2020)) |>
+  mutate(
+    interactive_id = as.character(NTA2020),
+    tooltip = paste0(
+      NTAName, "\nNTA: ", NTA2020,
+      "\nTotal population: ", comma(total),
+      "\nMexican-origin count: ", comma(mexican),
+      "\nMexican-origin share: ", percent(share, accuracy = .1)
+    )
+  )
+
+interactive_scatter <- ggplot(st_drop_geometry(interactive_nta),
+                               aes(total, mexican)) +
+  geom_point_interactive(
+    aes(color = share, tooltip = tooltip, data_id = interactive_id),
+    size = 2.8, alpha = .85, hover_nearest = TRUE
+  ) +
+  scale_x_continuous(labels = label_comma()) +
+  scale_y_continuous(labels = label_comma()) +
+  scale_color_viridis_c(labels = label_percent(), name = "Local share") +
+  theme_minimal(base_size = 12) +
+  theme(legend.position = "bottom") +
+  labs(title = "Population and Mexican-origin community size",
+       x = "Total neighborhood population",
+       y = "Mexican-origin population",
+       caption = "Source: 2024 ACS five-year estimates")
+
+interactive_options <- list(
+  opts_hover(css = "fill:#ef8b2c;stroke:#143d59;stroke-width:1.5px;cursor:pointer;"),
+  opts_hover_inv(css = "opacity:0.35;"),
+  opts_selection(type = "single", css = "fill:#ef8b2c;stroke:#143d59;")
+)
+
+girafe(ggobj = interactive_scatter, width_svg = 8, height_svg = 5.3,
+       options = interactive_options)
+```
+
+The scatterplot allows readers to identify neighborhoods with large Mexican-origin communities and compare their local shares with other neighborhoods of similar population size. A larger population count does not necessarily correspond to a larger local percentage.
+
+#### Interactive map of NYC neighborhoods
+
+The interactive neighborhood map adds hoverable statistics to the geographic display. Each polygon represents an NTA and its color indicates the local Mexican-origin population share. Tooltips reveal both the count and total population underlying the percentage.
+
+```{r}
+
+# OUTPUT: A choropleth with a descriptive tooltip for each populated NTA.
+
+interactive_map <- ggplot(interactive_nta) +
+  geom_sf_interactive(
+    aes(fill = share, tooltip = tooltip, data_id = interactive_id),
+    color = "white", linewidth = .15
+  ) +
+  scale_fill_viridis_c(labels = label_percent(), name = "Local share") +
+  map_theme +
+  theme(legend.position = "bottom") +
+  labs(title = "Mexican-origin communities across NYC",
+       caption = "Source: 2024 ACS and NYC DCP")
+
+girafe(ggobj = interactive_map, width_svg = 7.5, height_svg = 7,
+       options = interactive_options)
+```
+
+The interactive map enables readers to inspect neighborhood-level demographic estimates directly, showing both the local population share and the counts behind it. It offers geographic context beyond the scatterplot.
+
+#### Linked interactive map and scatterplot
+
+The map and scatterplot are combined using patchwork, with the same NTA identifier assigned to each interactive element. Hovering over or selecting a neighborhood can highlight its corresponding observation in both panels. This links geographic location, absolute population size and local concentration in one visualization.
+
+```{r}
+
+# OUTPUT: Hover over either a polygon or a point to highlight its counterpart.
+
+linked_nta <- interactive_map + interactive_scatter +
+  plot_layout(widths = c(1.1, 1)) +
+  plot_annotation(title = "Explore NYC neighborhoods: location, count and share",
+                  subtitle = "Hover or select a neighborhood in either panel")
+
+girafe(ggobj = linked_nta, width_svg = 12, height_svg = 7,
+       options = interactive_options)
+```
+
+Linking the map and scatterplot makes it possible to compare the spatial location, population count and share of an individual NTA in both views. This supports exploration across neighborhoods without conflating absolute community size with percentage concentration.
+
+### Extra Credit Opportunity #02: Additional Census Tables
+
+Additional ACS tables measure median household income, median gross rent and housing tenure. These variables are joined to the demographic data by Census tract and summarized across groups of tracts with different Mexican-origin population shares. The results describe the socioeconomic context of whole tracts rather than the income or housing costs of Mexican-origin households specifically.
+
+```{r}
+
+# OUTPUT: Compare groups of tracts with different shares and show distributions.
+#
+# Verified ACS 2024 variable definitions:
+# B19013_001: median household income (2024 inflation-adjusted dollars).
+# B25064_001: median gross rent (monthly dollars).
+# B25003_001: total occupied housing units.
+# B25003_003: renter-occupied housing units.
+# The variable codes and definitions can be checked in the Census API groups:
+# https://api.census.gov/data/2024/acs/acs5/groups/B19013.html
+# https://api.census.gov/data/2024/acs/acs5/groups/B25064.html
+# https://api.census.gov/data/2024/acs/acs5/groups/B25003.html
+
+socio_vars <- c(
+  income = "B19013_001",
+  gross_rent = "B25064_001",
+  occupied = "B25003_001",
+  renter = "B25003_003"
+)
+
+socio_raw <- cache(paste0("nyc_socioeconomic_", year), function() {
+  get_acs(
+    geography = "tract", state = "NY", county = nyc_counties,
+    variables = socio_vars, year = year, survey = "acs5", output = "wide"
+  )
+})
+
+# Negative ACS sentinel values are missing rather than valid dollar values.
+socio <- socio_raw |>
+  select(GEOID, incomeE, gross_rentE, occupiedE, renterE) |>
+  mutate(across(ends_with("E"), ~ if_else(.x >= 0, .x, NA_real_)))
+
+# Join the tract attributes only once per GEOID. Classify concentration by
+# transparent fixed percentage bands instead of claiming group-specific income.
+socio_analysis <- tract |> st_drop_geometry() |>
+  select(GEOID, NAME, total, mexican, share) |>
+  left_join(socio, by = "GEOID") |>
+  filter(total > 0, is.finite(share)) |>
+  mutate(
+    share_band = cut(
+      share, breaks = c(0, .02, .05, .10, Inf), right = FALSE,
+      labels = c("Under 2%", "2% to <5%", "5% to <10%", "10% or more")
+    ),
+    tenure_valid = !is.na(occupiedE) & !is.na(renterE) &
+      occupiedE > 0 & renterE <= occupiedE,
+    rented_share = if_else(tenure_valid, renterE / occupiedE, NA_real_)
+  )
+
+safe_median <- function(x) {
+  if (all(is.na(x))) NA_real_ else median(x, na.rm = TRUE)
+}
+
+# Income and rent are medians of tract-level medians, not pooled medians
+# of individual households. Renter share is weighted using occupied units.
+socio_summary <- socio_analysis |>
+  group_by(share_band) |>
+  summarize(
+    tracts = n(),
+    residents = sum_known(total),
+    mexican_origin = sum_known(mexican),
+    income_tracts = sum(!is.na(incomeE)),
+    rent_tracts = sum(!is.na(gross_rentE)),
+    median_tract_income = safe_median(incomeE),
+    median_tract_rent = safe_median(gross_rentE),
+    renter_units = sum(renterE[tenure_valid], na.rm = TRUE),
+    occupied_units = sum(occupiedE[tenure_valid], na.rm = TRUE),
+    .groups = "drop"
+  ) |>
+  mutate(renter_share = if_else(occupied_units > 0,
+                                renter_units / occupied_units, NA_real_))
+
+socio_summary |> pretty() |>
+  tab_header(title = "Socioeconomic context by Mexican-origin population share",
+             subtitle = "Groups of NYC Census tracts; ACS 2024 five-year estimates") |>
+  cols_label(
+    share_band = "Local Mexican-origin share", tracts = "Tracts",
+    residents = "Residents", mexican_origin = "Mexican origin",
+    income_tracts = "Income observations", rent_tracts = "Rent observations",
+    median_tract_income = "Median tract household income",
+    median_tract_rent = "Median tract gross rent",
+    renter_units = "Renter units", occupied_units = "Occupied units",
+    renter_share = "Renter share"
+  ) |>
+  fmt_number(columns = c(tracts, residents, mexican_origin, income_tracts,
+                         rent_tracts, renter_units, occupied_units), decimals = 0) |>
+  fmt_currency(columns = c(median_tract_income, median_tract_rent),
+               currency = "USD", decimals = 0) |>
+  fmt_percent(columns = renter_share, decimals = 1)
+
+# Three compact plots show the variation within each concentration category.
+income_plot <- ggplot(socio_analysis, aes(share_band, incomeE)) +
+  geom_boxplot(fill = "#9ED6C6", outlier.alpha = .15, na.rm = TRUE) +
+  scale_y_continuous(labels = label_dollar()) +
+  labs(title = "Household income", x = NULL, y = "Tract median") +
+  theme_minimal(base_size = 11) +
+  theme(axis.text.x = element_text(angle = 30, hjust = 1))
+
+rent_plot <- ggplot(socio_analysis, aes(share_band, gross_rentE)) +
+  geom_boxplot(fill = "#9CC4DF", outlier.alpha = .15, na.rm = TRUE) +
+  scale_y_continuous(labels = label_dollar()) +
+  labs(title = "Gross rent", x = NULL, y = "Tract median per month") +
+  theme_minimal(base_size = 11) +
+  theme(axis.text.x = element_text(angle = 30, hjust = 1))
+
+tenure_plot <- ggplot(socio_summary, aes(share_band, renter_share)) +
+  geom_col(fill = "#467D91") +
+  scale_y_continuous(labels = label_percent(), limits = c(0, 1)) +
+  labs(title = "Renter occupancy", x = NULL, y = "Share of occupied units") +
+  theme_minimal(base_size = 11) +
+  theme(axis.text.x = element_text(angle = 30, hjust = 1))
+
+income_plot + rent_plot + tenure_plot +
+  plot_layout(ncol = 3) +
+  plot_annotation(
+    title = "Housing and income context across NYC tracts",
+    subtitle = "Tract groups defined by local Mexican-origin share",
+    caption = "Sources: ACS 2024 tables B19013, B25064 and B25003."
+  )
+```
+
+The socioeconomic summary compares `r comma(nrow(socio_analysis))` populated Census tracts across four Mexican-origin share categories. The group with the highest median of tract-level household income is `r as.character(socio_summary$share_band[which.max(socio_summary$median_tract_income)])` (`r dollar(max(socio_summary$median_tract_income, na.rm = TRUE), accuracy = 1)`), while the highest weighted renter share is found in `r as.character(socio_summary$share_band[which.max(socio_summary$renter_share)])` (`r percent(max(socio_summary$renter_share, na.rm = TRUE), accuracy = .1)`). The income and rent boxplots also show within-category variation. These are characteristics of all households in the included tracts, not estimates specific to Mexican-origin households, and the comparisons do not establish causation.
+
+## Conclusion
+
+The mini project 03 combines 2024 ACS population estimates with NYC neighborhood boundaries and PLUTO tax-lot information to examine Mexican-origin communities and the city's built environment. The results emphasize that population size, relative demographic concentration, residential density and housing supply are distinct concepts.
+
+- **Demographic geography:** New York City contains an estimated `r comma(nyc_mexican)` Mexican-origin residents, representing `r percent(nyc_share, accuracy = .01)` of its population. `r atlas_neighborhoods$NTAName[1]` has the largest neighborhood-level Mexican-origin count, while `r metro_rank$NAME[1]` leads the non-NYC metropolitan ranking by local Mexican-origin share (`r percent(metro_rank$share[1], accuracy = .01)`). These findings show why both counts and percentages are needed.
+
+- **Housing and employment space:** `r units_top$NTAName[1]` has the largest recorded housing inventory, while `r office_top$NAME[1]` contains the greatest total office floor area. The population-versus-housing analysis finds a linear-model R-squared of `r percent(summary(fit)$r.squared, accuracy = .1)`, with the `r if (linear_rmse <= quadratic_rmse) "linear" else "quadratic"` model recording the lower or equal cross-validation RMSE. Residential units are informative about population, but they cannot fully explain its distribution.
+
+- **Urban density and mixed land use:** Population per residential square foot, per reported residential unit and per land square mile measure different dimensions of density. Approximately `r percent(commercial_share, accuracy = .01)` of NYC residents live in tracts classified as primarily commercial under the main floor-area definition, illustrating how residential and commercial activity can coexist.
+
+- **Socioeconomic context:** The additional Census tables and linked neighborhood graphics broaden the analysis by comparing housing tenure, rent, household income, geography and Mexican-origin concentration. These tract-level comparisons provide contextual evidence, not individual-level socioeconomic conclusions.
+
+Overall, the analysis shows how integrating demographic and property data at multiple geographic scales produces a richer understanding of communities than any single population ranking or map alone.
+
+## Sources
+
+### Historical references
+
+- [Library of Congress. *Becoming Part of the United States.*](https://www.loc.gov/classroom-materials/immigration/mexican/becoming-part-of-the-united-states/) Immigration and Relocation in U.S. History. [Treaty of Guadalupe Hidalgo and historical background.]{#source-loc-1848}
+- [Library of Congress. *A Growing Community.*](https://www.loc.gov/classroom-materials/immigration/mexican/a-growing-community/) Immigration and Relocation in U.S. History. [Mexican Revolution and migration.]{#source-loc-revolution}
+- [Library of Congress. *Expansion and Expulsion.*](https://www.loc.gov/classroom-materials/immigration/mexican/expansion-and-expulsion/) Immigration and Relocation in U.S. History. [Bracero Program and labor migration.]{#source-loc-bracero}
+- [New York City Department of City Planning (2026). *The Newest New Yorkers, 2026*, Chapter 5: The Paths to Permanent Resident Status.](https://www.nyc.gov/assets/planning/newest-new-yorkers-2026/Ch5.html) [Historical growth of Mexican immigration to New York City.]{#source-dcp-history}
+
+### Data sources
+
+- [U.S. Census Bureau. *2024 American Community Survey, five-year detailed tables.*](https://api.census.gov/data/2024/acs/acs5.html) [Population and housing estimates.]{#source-acs}
+  - [B01003 — Total Population](https://api.census.gov/data/2024/acs/acs5/groups/B01003.html)
+  - [B03001 — Hispanic or Latino Origin by Specific Origin](https://api.census.gov/data/2024/acs/acs5/groups/B03001.html)
+  - [B26001 — Group Quarters Population](https://api.census.gov/data/2024/acs/acs5/groups/B26001.html)
+  - [B19013 — Median Household Income](https://api.census.gov/data/2024/acs/acs5/groups/B19013.html)
+  - [B25064 — Median Gross Rent](https://api.census.gov/data/2024/acs/acs5/groups/B25064.html)
+  - [B25003 — Tenure](https://api.census.gov/data/2024/acs/acs5/groups/B25003.html)
+- [U.S. Census Bureau. *TIGER/Line Shapefiles.*](https://www.census.gov/geographies/mapping-files/time-series/geo/tiger-line-file.html) Census geography and land area.
+- [New York City Department of City Planning. *2020 Neighborhood Tabulation Areas (NTAs).* NYC Open Data.](https://data.cityofnewyork.us/City-Government/2020-Neighborhood-Tabulation-Areas-NTAs-/9nt8-h7nd) [Neighborhood boundaries and identifiers.]{#source-nta}
+- [New York City Department of City Planning. *Primary Land Use Tax Lot Output (PLUTO).* NYC Open Data.](https://data.cityofnewyork.us/City-Government/Primary-Land-Use-Tax-Lot-Output-PLUTO-/64uk-42ks/about_data) [Tax-lot housing, floor area and building data.]{#source-pluto}
+- [NYC Department of City Planning. *PLUTO Data Dictionary (25v4, January 2026).*](https://s-media.nyc.gov/agencies/dcp/assets/files/pdf/data-tools/bytes/pluto_datadictionary.pdf)
+
+::: {.callout-note title="AI Usage Statement" collapse="true"}
+
+- ChatGPT: Created the original code template.
+- Claude (code review): Found errors in the code.
+- Claude (code writing): Helped revise the R code.
+:::
