@@ -1,20 +1,49 @@
 project:
   type: website
   output-dir: docs
+  execute-dir: project
+  render:
+    - individual_report.qmd
 
 website:
   title: "STA 9750 Submission Material"
-  description:
-    Course Projects for STA 9750 at Baruch College
-  site-url: "https://github.com/DamirStepanovic/STA9750-2026-FALL"
+  description: "Course Projects for STA 9750 at Baruch College"
   navbar:
     background: primary
-    search: false
-    
+    search: true
+    left:
+      - href: index.html
+        text: Home
+      - href: mp01.html
+        text: MP01
+      - href: mp02.html
+        text: MP02
+      - href: mp03.html
+        text: MP03
+      - href: individual_report.qmd
+        text: Individual Report
+
 format:
   html:
-    theme: sandstone
-    toc: false
+    theme:
+      light: flatly
+      dark: darkly
+    toc: true
+    toc-title: "Chapters"
+    toc-depth: 3
+    toc-expand: true
+    code-fold: true
+    code-tools: true
+    code-copy: true
+    code-summary: "Show R Code"
+    smooth-scroll: true
+
+execute:
+  freeze: false
+  echo: true
+  warning: false
+  message: false
+  error: false
 
 editor:
   mode: source

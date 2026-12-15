@@ -1,0 +1,804 @@
+---
+title: "STA 9750 Individual Report"
+subtitle: "Beyond the Scale: Park Access and Adult Obesity in New York City — High-Density Census Tracts, 2019–2023"
+author: "Damir Stepanovic"
+format:
+  html:
+    theme: flatly
+    toc: true
+    toc-depth: 3
+    toc-title: "Chapters"
+    toc-expand: true
+    code-fold: true
+    code-summary: "Show R Code"
+    code-tools: true
+    code-copy: true
+    embed-resources: true
+    fig-align: center
+engine: knitr
+execute:
+  enabled: true
+  echo: true
+  warning: false
+  message: false
+  error: false
+  freeze: false
+  cache: false
+---
+
+# Research question and contribution
+
+The group project *Beyond the Scale* asks: **How have health, behavioral, built-environment, and socio-demographic drivers of adult obesity in New York City evolved from the pre-pandemic to post-pandemic era?** My contribution isolates one component of that question: does neighborhood green-space accessibility, measured by the percentage of census-tract area occupied by parks and the distance to the nearest park, correspond to lower modeled adult obesity prevalence in high-density New York City neighborhoods, and did that relationship change from 2019 to 2023?
+
+In dense neighborhoods, public parks provide potential space for recreation and social contact; pandemic restrictions may have changed their importance. I distinguish park quantity from proximity because a large park may occupy much of a tract without being convenient for everyone, while a small playground may be nearby without substantial green space.
+
+Black et al. (2010) document neighborhood differences in NYC obesity; Stark et al. (2014) examine park access, quality and BMI. Luo et al. (2020) review greenspace and obesity, while Lopez et al. (2021) study pandemic-era NYC greenspace use. These studies motivate testing the association rather than assuming that parks are protective.
+
+# Data and reproducibility
+
+```{r}
+#| label: setup-analysis
+#| code-fold: true
+#| results: hide
+# STA 9750 | Beyond the Scale | Damir Stepanovic
+# Render from the course project: quarto render individual_report.qmd
+# All acquisition, processing and analysis functions are defined in this report.
+packages <- c("sf", "dplyr", "tidyr", "readr", "purrr", "stringr",
+              "ggplot2", "scales", "httr2", "jsonlite", "sandwich",
+              "lmtest", "knitr", "viridis", "rmarkdown", "gt")
+load_packages <- function() {
+  missing <- packages[!vapply(packages, requireNamespace, logical(1), quietly = TRUE)]
+  if (length(missing)) install.packages(missing, repos = "https://cloud.r-project.org")
+  invisible(lapply(packages, library, character.only = TRUE))
+}
+load_packages()
+options(timeout = 300)
+theme_set(theme_minimal(base_size = 12) +
+  theme(plot.title = element_text(face = "bold"), panel.grid.minor = element_blank(),
+        legend.position = "bottom", strip.text = element_text(face = "bold")))
+years <- c(2019L, 2023L)
+counties <- c("36005", "36047", "36061", "36081", "36085")
+borough_names <- c("1" = "Manhattan", "2" = "Bronx", "3" = "Brooklyn",
+                   "4" = "Queens", "5" = "Staten Island")
+county_by_boro <- c("1" = "36061", "2" = "36005", "3" = "36047",
+                    "4" = "36081", "5" = "36085")
+cache <- "green_space_data/cache"
+dir.create(cache, recursive = TRUE, showWarnings = FALSE)
+dir.create("green_space_results", showWarnings = FALSE)
+# Cache downloads atomically, avoiding partial files after network failures.
+fetch_file <- function(url, filename) {
+  path <- file.path(cache, filename)
+  if (!file.exists(path)) {
+    tmp <- tempfile(tmpdir = cache)
+    on.exit(unlink(tmp), add = TRUE)
+    response <- request(url) |> req_timeout(300) |> req_retry(max_tries = 3) |>
+      req_perform(path = tmp)
+    resp_check_status(response)
+    if (file.info(tmp)$size < 100) stop("Incomplete download: ", filename)
+    if (!file.rename(tmp, path)) stop("Cannot cache ", filename)
+  }
+  path
+}
+assert_key <- function(x, name) {
+  if (anyNA(x$geoid) || anyDuplicated(x$geoid) ||
+      any(!grepl("^[0-9]{11}$", x$geoid))) stop("Invalid/duplicate GEOIDs: ", name)
+  x
+}
+# CDC server-side query avoids downloading millions of unrelated rows.
+get_places <- function(year) {
+  id <- if (year == 2019) "373s-ayzu" else "cwsq-ngmh"
+  where <- paste0("measureid='OBESITY' AND datavaluetypeid='CrdPrv' AND countyfips in (",
+                  paste(sprintf("'%s'", counties), collapse = ","), ")")
+  url <- paste0("https://data.cdc.gov/resource/", id, ".json?",
+                "$select=locationid,countyfips,year,data_value,low_confidence_limit,high_confidence_limit,totalpopulation",
+                "&$where=", URLencode(where, reserved = TRUE),
+                "&$limit=10000&$order=locationid")
+  raw <- fromJSON(fetch_file(url, paste0("places-", year, ".json")))
+  required <- c("locationid", "countyfips", "year", "data_value",
+                "low_confidence_limit", "high_confidence_limit", "totalpopulation")
+  stopifnot(all(required %in% names(raw)), nrow(raw) < 10000,
+            all(raw$countyfips %in% counties),
+            all(substr(raw$locationid, 1, 5) == raw$countyfips))
+  result <- raw |> transmute(geoid = as.character(locationid),
+    year = as.integer(year), obesity = as.numeric(data_value),
+    low = as.numeric(low_confidence_limit), high = as.numeric(high_confidence_limit),
+    cdc_population = as.numeric(totalpopulation))
+  stopifnot(nrow(result) > 1000, all(result$year == year),
+            all(is.na(result$low) | is.na(result$high) | result$low <= result$high))
+  stopifnot(all(is.na(result$obesity) | between(result$obesity, 0, 100)))
+  assert_key(result, "PLACES")
+}
+# Official bulk ACS summary tables are a no-key alternative to the Census API.
+get_acs_table <- function(year, table, label) {
+  folder <- if (year == 2019) "prototype/5YRData" else "table-based-SF/data/5YRData"
+  url <- sprintf("https://www2.census.gov/programs-surveys/acs/summary_file/%d/%s/acsdt5y%d-%s.dat",
+                 year, folder, year, tolower(table))
+  raw <- read_delim(fetch_file(url, sprintf("%d-%s.dat", year, tolower(table))),
+                    delim = "|", col_types = cols(.default = col_character()),
+                    show_col_types = FALSE, progress = FALSE)
+  e <- paste0(table, "_E001"); m <- paste0(table, "_M001")
+  result <- raw |> filter(str_detect(GEO_ID, "^1400000US36(005|047|061|081|085)")) |>
+    transmute(geoid = str_sub(GEO_ID, -11),
+              estimate = suppressWarnings(as.numeric(.data[[e]])),
+              moe = suppressWarnings(as.numeric(.data[[m]]))) |>
+    mutate(across(c(estimate, moe), ~ if_else(.x < 0, NA_real_, .x)))
+  names(result)[2:3] <- c(label, paste0(label, "_moe"))
+  stopifnot(nrow(result) > 1000)
+  assert_key(result, table)
+}
+get_acs <- function(year) {
+  tables <- c(population = "B01003", income = "B19013", rent = "B25064")
+  imap(tables, ~ get_acs_table(year, .x, .y)) |> reduce(full_join, by = "geoid")
+}
+# Use UTM zone 18N (meters), not geographic degrees, for all spatial measures.
+read_nyc <- function(id, filename) {
+  url <- paste0("https://data.cityofnewyork.us/resource/", id, ".geojson?$limit=10000")
+  x <- st_read(fetch_file(url, filename), quiet = TRUE) |>
+    st_transform(26918) |> st_make_valid()
+  x <- x[!st_is_empty(x), ]
+  stopifnot(nrow(x) > 1000, nrow(x) < 10000)
+  x
+}
+get_tracts <- function(year) {
+  id <- if (year == 2019) "bmjq-373p" else "63ge-mke6"
+  ct <- if (year == 2019) "ct2010" else "ct2020"
+  tracts <- read_nyc(id, sprintf("tracts-%d.geojson", year))
+  tracts <- tracts |> transmute(
+    geoid = paste0(unname(county_by_boro[as.character(borocode)]),
+                   str_pad(as.character(.data[[ct]]), 6, pad = "0")),
+    borough = unname(borough_names[as.character(borocode)]))
+  tracts$area_km2 <- as.numeric(st_area(tracts)) / 1e6
+  assert_key(tracts, "tract boundaries")
+}
+get_parks <- function() {
+  # The correct current geometry ID is enfh-gkve (not enfn-gkve in deck).
+  read_nyc("enfh-gkve", "parks.geojson") |>
+    mutate(acquired = as.Date(substr(as.character(acquisitiondate), 1, 10),
+                              format = "%Y-%m-%d"))
+}
+park_metrics <- function(tracts, parks, year, include_unknown = FALSE,
+                         interior_point = FALSE) {
+  keep <- (!is.na(parks$acquired) & parks$acquired <= as.Date(paste0(year, "-12-31"))) |
+    (include_unknown & is.na(parks$acquired))
+  available <- parks[keep, ]
+  stopifnot(nrow(available) > 0)
+  tg <- st_geometry(tracts); pg <- st_geometry(available)
+  candidates <- st_intersects(tg, pg)
+  # Union overlapping park fragments within each tract; no double counting.
+  overlap <- map2_dbl(seq_along(tg), candidates, function(i, idx) {
+    if (!length(idx)) return(0)
+    pieces <- suppressWarnings(st_intersection(tg[i], pg[idx]))
+    if (!length(pieces)) return(0)
+    as.numeric(st_area(st_union(pieces)))
+  })
+  center <- if (interior_point) st_point_on_surface(tg) else st_centroid(tg)
+  nearest <- st_nearest_feature(center, pg)
+  distance <- as.numeric(st_distance(center, pg[nearest], by_element = TRUE))
+  tracts$park_share <- 100 * overlap / (tracts$area_km2 * 1e6)
+  if (any(tracts$park_share > 100 + 1e-5, na.rm = TRUE)) stop("Park share exceeds tract area")
+  tracts$park_share <- pmin(100, pmax(0, tracts$park_share))
+  tracts$distance_m <- distance
+  tracts
+}
+make_year <- function(year, parks, include_unknown = FALSE, interior_point = FALSE) {
+  tracts <- get_tracts(year)
+  health <- get_places(year)
+  acs <- get_acs(year)
+  xy <- st_coordinates(st_centroid(st_geometry(tracts)))
+  tracts$x_m <- xy[, 1]
+  tracts$y_m <- xy[, 2]
+  linked <- park_metrics(tracts, parks, year, include_unknown, interior_point) |>
+    left_join(select(health, -year), by = "geoid") |>
+    left_join(acs, by = "geoid") |>
+    mutate(year = year, density = population / area_km2)
+  eligible <- linked |> st_drop_geometry() |>
+    filter(if_all(c(obesity, population, income, rent, park_share, distance_m, density), is.finite),
+           population > 0, income > 0, rent > 0, area_km2 > 0) |>
+    arrange(desc(density), geoid)
+  # Exact top third with reproducible tie breaking, independently per vintage.
+  high <- slice_head(eligible, n = ceiling(nrow(eligible) / 3))
+  audit <- tibble(year = year, boundaries = nrow(tracts), places = nrow(health),
+    acs = nrow(acs), linked_health = sum(!is.na(linked$obesity)),
+    complete = nrow(eligible), high_density = nrow(high),
+    threshold = min(high$density),
+    parks = sum(!is.na(parks$acquired) & parks$acquired <= as.Date(paste0(year,"-12-31"))))
+  list(linked = linked, eligible = eligible, high = high, audit = audit)
+}
+add_units <- function(d) {
+  d |> mutate(year = factor(year, levels = years), borough = factor(borough),
+    park10 = park_share/10, dist100 = distance_m/100,
+    near400 = as.integer(distance_m <= 400),
+    income10k = income/10000, rent100 = rent/100, density10k = density/10000)
+}
+fit_model <- function(d, exposure, adjusted = TRUE) {
+  controls <- if (adjusted) " + income10k + rent100 + density10k + borough" else ""
+  lm(as.formula(paste0("obesity ~ ", exposure, controls)), data = d)
+}
+hc3_row <- function(model, term) {
+  vc <- sandwich::vcovHC(model, type = "HC3")
+  df <- df.residual(model)
+  if (!term %in% names(coef(model)) || !term %in% rownames(vc) ||
+      !is.finite(coef(model)[[term]])) {
+    return(tibble(estimate = NA_real_, se = NA_real_, lower = NA_real_,
+                  upper = NA_real_, p = NA_real_, n = nobs(model),
+                  r2 = summary(model)$r.squared))
+  }
+  b <- coef(model)[[term]]; se <- sqrt(vc[term, term])
+  tibble(estimate = b, se = se, lower = b - qt(.975, df) * se,
+         upper = b + qt(.975, df) * se,
+         p = 2 * pt(-abs(b / se), df), n = nobs(model),
+         r2 = summary(model)$r.squared)
+}
+exposures <- c("park10", "dist100", "near400")
+model_results <- function(d) {
+  map_dfr(levels(d$year), function(y) {
+    dy <- filter(d, year == y)
+    map_dfr(exposures, function(v) {
+      map_dfr(c(FALSE, TRUE), function(adj) {
+        hc3_row(fit_model(dy, v, adj), v) |>
+          mutate(year = y, exposure = v, adjusted = adj, .before = 1)
+      })
+    })
+  })
+}
+interaction_results <- function(d) {
+  map_dfr(exposures, function(v) {
+    # Interact all nuisance slopes and borough intercepts with year; equivalent
+    # to comparing the coefficients of two separate cross-sectional models.
+    f <- as.formula(paste0("obesity ~ ", v,
+      " * year + year * (income10k + rent100 + density10k + borough)"))
+    m <- lm(f, data = d)
+    hc3_row(m, paste0(v, ":year2023")) |> mutate(exposure = v, .before = 1)
+  })
+}
+bootstrap_ci <- function(d, exposure = "park10", B = 999L, seed = 9750L) {
+  set.seed(seed)
+  # Within-year, within-borough pairs bootstrap. Not a spatial block bootstrap.
+  groups <- split(seq_len(nrow(d)), interaction(d$year, d$borough, drop = TRUE))
+  draws <- replicate(B, {
+    ids <- unlist(lapply(groups, function(i) i[sample.int(length(i), length(i), replace = TRUE)]))
+    ds <- d[ids, , drop = FALSE]
+    b <- vapply(levels(ds$year), function(y) {
+      coef(fit_model(filter(ds, year == y), exposure))[[exposure]]
+    }, numeric(1))
+    b[2] - b[1]
+  })
+  tibble(exposure = exposure, B = B, valid = sum(is.finite(draws)),
+         lower = unname(quantile(draws, .025, na.rm = TRUE)),
+         upper = unname(quantile(draws, .975, na.rm = TRUE)))
+}
+# Joint spatial-block bootstrap: same UTM grid for both cross-sections.
+# Resampling blocks rather than tracts allows nearby residuals to co-move.
+spatial_bootstrap <- function(d, exposure, block_m = 2000, B = 999L,
+                              seed = 9750L) {
+  set.seed(seed)
+  block <- paste(floor(d$x_m / block_m), floor(d$y_m / block_m), sep = ":")
+  ids <- match(block, unique(block))
+  K <- length(unique(ids))
+  stopifnot(K > 10)
+  # Prebuild designs so each replicate is only a weighted least-squares fit.
+  parts <- lapply(levels(d$year), function(y) {
+    keep <- which(d$year == y)
+    fit <- fit_model(d[keep, ], exposure)
+    list(X = model.matrix(fit), Y = model.response(model.frame(fit)),
+         block = ids[keep], j = match(exposure, colnames(model.matrix(fit))))
+  })
+  draws <- replicate(B, {
+    counts <- tabulate(sample.int(K, K, replace = TRUE), nbins = K)
+    slopes <- vapply(parts, function(a) {
+      w <- counts[a$block]
+      if (sum(w > 0) <= ncol(a$X) || is.na(a$j)) return(NA_real_)
+      tryCatch(unname(lm.wfit(a$X, a$Y, w)$coefficients[a$j]),
+               error = function(e) NA_real_)
+    }, numeric(1))
+    c(slopes, slopes[2] - slopes[1])
+  })
+  map_dfr(seq_len(3), function(j) {
+    v <- draws[j, ]; v <- v[is.finite(v)]
+    enough <- length(v) >= 0.9 * B
+    tibble(exposure = exposure, block_m = block_m, blocks = K,
+           contrast = c("2019", "2023", "2023 minus 2019")[j],
+           valid = length(v), B = B,
+           lower = if (enough) unname(quantile(v, .025)) else NA_real_,
+           upper = if (enough) unname(quantile(v, .975)) else NA_real_)
+  })
+}
+# Residual Moran's I, with symmetric 8-nearest-neighbor weights and a
+# permutation reference distribution; calculated separately in each year.
+residual_moran <- function(d, exposure, k = 8L, B = 499L) {
+  map_dfr(levels(d$year), function(y) {
+    dy <- filter(d, year == y)
+    z <- residuals(fit_model(dy, exposure)); z <- z - mean(z)
+    dd <- as.matrix(dist(cbind(dy$x_m, dy$y_m)))
+    diag(dd) <- Inf
+    neighbors <- t(apply(dd, 1, order))[, seq_len(k), drop = FALSE]
+    W <- matrix(0, nrow(dy), nrow(dy))
+    W[cbind(rep(seq_len(nrow(dy)), each = k), as.vector(t(neighbors)))] <- 1
+    W <- (W + t(W) > 0) * 1
+    edge <- which(W > 0, arr.ind = TRUE)
+    stat <- function(v) length(v) / nrow(edge) *
+      sum(v[edge[, 1]] * v[edge[, 2]]) / sum(v^2)
+    obs <- stat(z)
+    set.seed(9750L)
+    null <- replicate(B, stat(sample(z)))
+    expected <- -1 / (length(z) - 1)
+    tibble(year = y, exposure = exposure, moran_I = obs,
+      expected_I = expected, p = (1 + sum(abs(null - expected) >=
+        abs(obs - expected))) / (B + 1), permutations = B)
+  })
+}
+# Refit the primary models on better-measured socioeconomic records.
+quality_sensitivity <- function(d) {
+  reliable <- d |> filter(is.finite(income_moe), is.finite(rent_moe),
+                         income_moe <= income / 2, rent_moe <= rent / 2)
+  model_results(reliable) |> filter(adjusted)
+}
+
+summary_table <- function(d) {
+  d |> group_by(year) |> summarise(n = n(), obesity = mean(obesity),
+    park_share = mean(park_share), distance_m = mean(distance_m),
+    near_pct = 100 * mean(near400), median_density = median(density),
+    zero_park_pct = 100 * mean(park_share < 1e-8), .groups = "drop")
+}
+sensitivity_models <- function(all_eligible, d) {
+  # Fixed cutoff, alternative proximity cutoffs, and all eligible tracts.
+  fixed <- min(d$density[d$year == "2019"])
+  alt <- list("All eligible" = add_units(all_eligible),
+              "Fixed 2019 density threshold" = add_units(filter(all_eligible, density >= fixed)),
+              "Densest third" = d)
+  map_dfr(names(alt), function(label) {
+    model_results(alt[[label]]) |> filter(adjusted) |> mutate(sample = label)
+  })
+}
+threshold_sensitivity <- function(d) {
+  map_dfr(c(250, 400, 800), function(cut) {
+    dd <- mutate(d, near400 = as.integer(distance_m <= cut))
+    counts <- dd |> group_by(year) |> summarise(near_n = sum(near400), far_n = sum(1-near400), .groups = "drop") |> mutate(year = as.character(year))
+    model_results(dd) |> filter(adjusted, exposure == "near400") |> mutate(cutoff_m = cut) |> left_join(counts, by = "year")
+  })
+}
+plot_map <- function(linked) {
+  ggplot(linked) + geom_sf(aes(fill = obesity), linewidth = 0) +
+    facet_wrap(~year) + scale_fill_viridis_c(name = "Obesity (%)", option = "D",
+      na.value = "grey90") + coord_sf(datum = NA) +
+    labs(title = "Modeled adult obesity across NYC",
+         subtitle = "All linked tracts; common color scale") +
+    theme(axis.text = element_blank(), panel.grid = element_blank())
+}
+plot_eda <- function(d) {
+  d |> select(year, obesity, park_share, distance_m) |>
+    pivot_longer(-c(year, obesity), names_to = "metric", values_to = "value") |>
+    mutate(metric = recode(metric, park_share = "Park area (%)", distance_m = "Distance (m)")) |>
+    ggplot(aes(value, obesity, color = year)) +
+    geom_point(alpha = .22, size = 1) + geom_smooth(method = "lm", se = TRUE) +
+    facet_wrap(~metric, scales = "free_x") +
+    scale_color_manual(values = c("2019" = "#176B74", "2023" = "#B45D35")) +
+    labs(x = NULL, y = "Modeled obesity (%)", color = "Year",
+         title = "Unadjusted relationships in high-density tracts")
+}
+plot_effects <- function(results) {
+  results |> filter(adjusted) |>
+    mutate(exposure = recode(exposure, park10 = "10 pp more park area",
+      dist100 = "100 m farther", near400 = "Within 400 m vs farther")) |>
+    ggplot(aes(estimate, year, color = year)) + geom_vline(xintercept = 0, linetype = 2) +
+    geom_errorbar(aes(xmin = lower, xmax = upper), width = .13, orientation = "y") +
+    geom_point(size = 3) + facet_wrap(~exposure, scales = "free_x", ncol = 1) +
+    scale_color_manual(values = c("2019" = "#176B74", "2023" = "#B45D35")) +
+    labs(x = "Adjusted obesity difference (percentage points), 95% HC3 CI", y = NULL,
+         title = "Park access associations before and after COVID") + guides(color = "none")
+}
+run_analysis <- function() {
+  parks <- get_parks()
+  city <- map(years, ~ make_year(.x, parks))
+  linked <- do.call(rbind, map(city, "linked"))
+  eligible <- bind_rows(map(city, "eligible"))
+  high <- add_units(bind_rows(map(city, "high")))
+  audit <- bind_rows(map(city, "audit"))
+  descriptive <- summary_table(high)
+  models <- model_results(high)
+  interactions <- interaction_results(high)
+  boot <- map_dfr(exposures, ~ bootstrap_ci(high, .x))
+  sensitivity <- sensitivity_models(eligible, high)
+  thresholds <- threshold_sensitivity(high)
+  spatial <- map_dfr(c(1000, 2000, 3000), function(size) {
+    map_dfr(exposures, ~ spatial_bootstrap(high, .x, block_m = size))
+  })
+  moran <- map_dfr(exposures, ~ residual_moran(high, .x))
+  quality_models <- quality_sensitivity(high)
+  selection <- linked |> st_drop_geometry() |>
+    mutate(complete = paste(year, geoid) %in% paste(eligible$year, eligible$geoid)) |>
+    group_by(year, borough) |> summarise(boundaries = n(),
+      linked = sum(!is.na(obesity)), complete = sum(complete),
+      observed_obesity = mean(obesity, na.rm = TRUE),
+      .groups = "drop")
+  input_paths <- list.files(cache, full.names = TRUE)
+  provenance <- tibble(file = basename(input_paths), bytes = file.info(input_paths)$size,
+                       md5 = unname(tools::md5sum(input_paths)))
+  qc <- high |> group_by(year) |> summarise(
+    missing_income_moe = sum(is.na(income_moe)), missing_rent_moe = sum(is.na(rent_moe)),
+    income_moe_gt_half = sum(income_moe > income/2, na.rm = TRUE),
+    rent_moe_gt_half = sum(rent_moe > rent/2, na.rm = TRUE),
+    invalid_ci = sum(low > obesity | high < obesity, na.rm = TRUE),
+    median_places_ci_width = median(high - low, na.rm = TRUE), .groups = "drop")
+  boroughs <- high |> group_by(year, borough) |> summarise(n = n(),
+    obesity = mean(obesity), park_share = mean(park_share),
+    distance_m = mean(distance_m), .groups = "drop")
+  # Cross-check population source differences; different reference populations
+  # are expected, so retain rather than silently drop discrepant tracts.
+  population_check <- eligible |> group_by(year) |> summarise(
+    median_abs_pct_difference = 100 * median(abs(population-cdc_population)/
+      pmax(population, 1), na.rm = TRUE), .groups = "drop")
+  park_qc <- tibble(properties = nrow(parks), missing_acquisition_dates = sum(is.na(parks$acquired)))
+  list(linked = linked, eligible = eligible, high = high, audit = audit,
+       descriptive = descriptive, models = models, interactions = interactions,
+       bootstrap = boot, sensitivity = sensitivity, thresholds = thresholds,
+       qc = qc, boroughs = boroughs, population_check = population_check,
+       park_qc = park_qc, spatial = spatial, moran = moran,
+       quality_models = quality_models, selection = selection, provenance = provenance)
+}
+save_results <- function(x) {
+  for (name in c("audit", "descriptive", "models", "interactions", "bootstrap",
+                 "sensitivity", "thresholds", "qc", "boroughs", "population_check", "park_qc",
+                 "spatial", "moran", "quality_models", "selection", "provenance"))
+    write_csv(x[[name]], file.path("green_space_results", paste0(name, ".csv")))
+  write_csv(x$high, "green_space_results/high_density_tracts.csv")
+  ggsave("green_space_results/obesity_map.png", plot_map(x$linked), width = 10, height = 6, dpi = 160)
+  ggsave("green_space_results/exploration.png", plot_eda(x$high), width = 10, height = 5, dpi = 160)
+  ggsave("green_space_results/effects.png", plot_effects(x$models), width = 8, height = 7, dpi = 160)
+  capture.output(sessionInfo(), file = "green_space_results/session_info.txt")
+}
+# Execute all acquisition, processing, models and exports once per render.
+analysis <- run_analysis()
+save_results(analysis)
+exposure_label <- function(x) unname(c(park10 = "10 pp more park area", dist100 = "100 m farther", near400 = "Within 400 m vs farther")[x])
+ci_text <- function(lo, hi) sprintf("[%+.2f, %+.2f]", lo, hi)
+p_text <- function(p) ifelse(p < .001, "<0.001", sprintf("%.3f", p))
+
+```
+
+The unit of analysis is a census tract observed in one of two cross-sections. Adult obesity prevalence comes from CDC PLACES, using the 2021 release for 2019 BRFSS observations and the 2025 release for 2023 observations. I select crude, rather than age-adjusted, prevalence for the obesity measure and restrict the data to Bronx, Kings, New York, Queens and Richmond counties. PLACES values are small-area model estimates, not direct tract-level measurements. They are expressed as percentages; a coefficient of one therefore represents a one-percentage-point difference in modeled prevalence, not a one-percent relative increase.
+
+The environmental dataset is NYC Department of Parks and Recreation's Parks Properties polygon inventory. It describes properties managed partly or wholly by the agency, rather than all vegetation or all places residents can exercise. I use the acquisition date to approximate the inventory as it existed by December 31 of each study year. This current-inventory approximation excludes properties with unknown acquisition dates rather than assuming historical availability. 
+
+Population, median household income and median gross rent come from the 2019 and 2023 ACS five-year detailed tables B01003, B19013 and B25064. These covariates help account for density and socioeconomic variation that is likely related to both park provision and health. Median household income and gross rent are measured in the corresponding survey-year dollars. They are used within each year's model, not as a direct measure of real income growth. The five-year estimates cover extended periods, so the 2023 ACS information does not describe an exclusively post-pandemic population. I retain margins of error where available to assess reliability.
+
+I match 2019 to the 2010 tract boundaries and 2023 to the 2020 vintage. An identical GEOID does not guarantee unchanged geography. This avoids assuming a balanced panel: the comparison describes cross-sectional distributions and associations, not changes in identical neighborhoods.
+
+Socrata queries, GeoJSON endpoints and official Census summary files supply the inputs. The code uses relative paths, cached downloads and validated joins. Tables and figures are computed from raw inputs at render time; the original slides and dated reconstruction are historical comparisons.
+
+
+# Spatial measures and quality control
+
+I project polygons into UTM zone 18N for metric geometry, repair invalid shapes, and eliminate empty features. Borough identifiers and zero-padded tract codes become eleven-digit GEOIDs. Uniqueness and length checks prevent duplicate or malformed geographic records from corrupting joins.
+
+For each tract, I identify intersecting park polygons, clip them to the tract and union the resulting fragments. The denominator is the area of the land-oriented NYC tract polygon. Park share equals unioned park area divided by tract area, multiplied by 100. Intersection allocates cross-boundary parks correctly; unioning prevents double counting. Nonintersecting tracts receive zero, not missing values.
+
+The second exposure is the straight-line distance from the geometric centroid of a tract to the nearest eligible park polygon, including parks just outside the tract. Distance is zero inside a park. The centroid is not an observed household location. A binary indicator identifies tracts within 400 meters; it does not measure walking distance, travel time or park safety.
+
+I convert negative ACS special-value codes to missing values instead of treating them as negative rents or incomes. Valid extreme values are retained unless they fail a definitional check; high income estimates can be top-coded. I check that prevalence and park shares remain within zero to 100 percent and that distances and densities are meaningful. Comparing PLACES and ACS populations helps detect join errors, while their different reference dates can explain genuine discrepancies. ACS margins of error and PLACES interval widths quantify different sources of measurement uncertainty. A reliability-restricted model tests sensitivity to large socioeconomic margins of error. Tracts missing any essential outcome or covariate are omitted from the modeling sample.
+
+I define high density as the highest third of complete linked tracts within each year, ranked by persons per square kilometer. This relative cutoff focuses on dense environments but permits membership and threshold changes. Sensitivity models use a fixed 2019 cutoff and all eligible tracts.
+
+
+```{r}
+#| label: tbl-audit
+#| tbl-cap: "Join and sample audit (current R run)."
+knitr::kable(analysis$audit, digits = 0, col.names = c("Year", "Boundaries", "PLACES", "ACS", "Health linked", "Complete", "Dense third", "Density cutoff", "Parks"))
+```
+
+
+```{r}
+#| label: tbl-quality
+#| tbl-cap: "Measurement quality diagnostics in the dense samples."
+knitr::kable(analysis$qc, digits = 2, col.names = c("Year", "Missing income MOE", "Missing rent MOE", "Income MOE > 50%", "Rent MOE > 50%", "Invalid interval", "Median interval width"))
+```
+
+
+```{r}
+#| label: tbl-population-check
+#| tbl-cap: "Population cross-check: median absolute percentage difference between ACS and PLACES."
+knitr::kable(analysis$population_check, digits = 2, col.names = c("Year", "Median difference (%)"))
+```
+
+# Exploratory evidence
+
+The original presentation reported 704 dense tracts in 2019 and 732 in 2023. Mean modeled obesity was 25.89% and 24.59%, respectively; average park share was 3.22% versus 3.10%, and mean distance was 218 versus 219 meters. These figures describe the samples in slides 13–17 of the group presentation. The present reconstruction is an independently specified rerun using the available public source releases, current geographic inventory and explicit complete-case rule. It is not an exact reproduction of the original project because its original analysis files, extraction dates, and exact exposure construction were not supplied. I preserve the original results for comparison, and separately label all newly calculated values.
+
+The earlier reconstruction linked 2,117 and 2,231 PLACES records; 695 and 723 dense tracts remained after filtering. Average obesity was 26.74% and 25.42%, a similar difference to the original presentation. Different exposure definitions and data vintages produced shorter mean distances (184 and 187 meters). The current-run table keeps these analyses distinct.
+
+The map shows spatial heterogeneity in both years and includes all linked tracts; regressions use only dense tracts. In the dated reconstruction, 39% and 44% of dense tracts had effectively zero park area, even though about 90% lay within 400 meters of one. The live descriptive table and scatterplots let the reader assess whether this pattern persists. These two measures therefore capture different aspects of access. The small comparison group beyond 400 meters motivates checking alternative proximity thresholds.
+
+
+```{r}
+#| label: tbl-descriptive
+#| tbl-cap: "Original slide means and current reconstruction (unweighted tract averages)."
+presentation <- tibble(result = "Presentation", year = c("2019", "2023"), n = c(704, 732), obesity = c(25.89, 24.59), park_share = c(3.22, 3.10), distance_m = c(218, 219))
+current <- analysis$descriptive |> transmute(result = "Current R run", year = as.character(year), n, obesity, park_share, distance_m)
+knitr::kable(bind_rows(presentation, current), digits = 2, col.names = c("Result set", "Year", "Tracts", "Obesity (%)", "Park area (%)", "Distance (m)"))
+```
+
+```{r}
+#| label: fig-map
+#| fig-width: 10
+#| fig-height: 6
+#| fig-cap: "Modeled adult obesity across linked NYC tracts on a common color scale."
+plot_map(analysis$linked)
+```
+
+```{r}
+#| label: fig-eda
+#| fig-width: 10
+#| fig-height: 5
+#| fig-cap: "Unadjusted relationships in high-density tracts."
+plot_eda(analysis$high)
+```
+
+
+## Interactive neighborhood explorer
+
+The interactive view uses the same dense tracts as the models. Filters reveal the concentration of short park distances and differences across boroughs; the CSV export supports independent checks. These descriptive selections are not adjusted regression estimates.
+
+```{r}
+#| label: dashboard-data
+#| results: asis
+#| echo: true
+explorer_data <- analysis$high |> transmute(year = as.character(year),
+  borough = as.character(borough), geoid = as.character(geoid), obesity,
+  park_share, distance_m, density, x_m, y_m)
+cat('\n```{=html}\n<script id="park-explorer-data" type="application/json">',
+    jsonlite::toJSON(explorer_data, dataframe = "rows", digits = 8),
+    '</script>\n```\n', sep = "")
+```
+
+```{=html}
+<div id="park-explorer" class="card p-3 mb-4" style="border:1px solid #cad4dc">
+  <h3 class="mt-0">Explore NYC's dense census tracts</h3>
+  <p class="small">Select a year, borough and access measure. Filter by park distance, coverage and density; hover or focus a point for tract values. Export the exact selection.</p>
+  <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:end">
+    <label>Year<br><select id="px-year" class="form-select"><option>2019</option><option>2023</option><option value="all">Both years</option></select></label>
+    <label>Borough<br><select id="px-boro" class="form-select"><option value="all">All boroughs</option><option>Bronx</option><option>Brooklyn</option><option>Manhattan</option><option>Queens</option><option>Staten Island</option></select></label>
+    <label>View<br><select id="px-view" class="form-select"><option value="map">Tract centroid map</option><option value="distance_m">Distance vs. obesity</option><option value="park_share">Park share vs. obesity</option></select></label>
+    <label>Maximum park distance (m)<br><input id="px-max" type="number" min="0" step="50" value="2000" class="form-control" style="width:140px"></label>
+    <label>Minimum park share (%)<br><input id="px-share" type="number" min="0" max="100" step="1" value="0" class="form-control" style="width:140px"></label>
+    <label>Minimum density (persons/km²)<br><input id="px-density" type="number" min="0" step="1000" value="0" class="form-control" style="width:150px"></label>
+  </div>
+  <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:12px 0">
+    <button id="px-reset" type="button" class="btn btn-outline-secondary btn-sm">Reset filters</button>
+    <button id="px-export" type="button" class="btn btn-primary btn-sm">Download selected CSV</button>
+    <span id="px-summary" role="status" aria-live="polite" class="small"></span>
+  </div>
+  <svg id="px-plot" viewBox="0 0 640 430" role="img" aria-label="Interactive tract centroid map or scatterplot" style="width:100%;height:auto;background:#f8fafb;border:1px solid #dbe2e7"></svg>
+  <p id="px-detail" aria-live="polite" class="small mt-2">Select or focus a point to inspect its values.</p>
+  <p class="small">Map colors: <span style="color:#296b9f">● lower modeled obesity</span> &nbsp; <span style="color:#d05f35">● higher modeled obesity</span> (common 0–45% scale; values outside this range use the nearest endpoint). Points are tract centroids, not household locations. Scatterplots use the same underlying sample and are descriptive.</p>
+</div>
+<script>
+(function(){
+  const dataEl=document.getElementById('park-explorer-data');
+  if(!dataEl)return;
+  const data=JSON.parse(dataEl.textContent), byId=id=>document.getElementById(id), svg=byId('px-plot');
+  const fields=['year','borough','geoid','obesity','park_share','distance_m','density','x_m','y_m'];
+  let selected=[];
+  const ns='http://www.w3.org/2000/svg';
+  const el=(tag,attrs={},text)=>{const x=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))x.setAttribute(k,String(v));if(text!==undefined)x.textContent=text;return x;};
+  function extent(key){const vals=data.map(d=>+d[key]);return [Math.min(...vals),Math.max(...vals)];}
+  function scale(a,b,c,d){return v=>c+(v-a)/(b-a||1)*(d-c);}
+  function color(v){const t=Math.max(0,Math.min(1,v/45));return `rgb(${Math.round(41+167*t)},${Math.round(107-12*t)},${Math.round(159-106*t)})`;}
+  function update(){
+    const year=byId('px-year').value, b=byId('px-boro').value, view=byId('px-view').value;
+    const max=byId('px-max').value===''?Infinity:+byId('px-max').value, share=+byId('px-share').value, density=+byId('px-density').value;
+    selected=data.filter(d=>(year==='all'||String(d.year)===year)&&(b==='all'||d.borough===b)&&d.distance_m<=max&&d.park_share>=share&&d.density>=density);
+    const n=selected.length, avg=k=>n?(selected.reduce((a,d)=>a+(+d[k]),0)/n).toFixed(1):'—';
+    byId('px-summary').textContent=`${n.toLocaleString()} tracts • Mean obesity ${avg('obesity')}% • Mean distance ${avg('distance_m')} m`;
+    byId('px-export').disabled=n===0; byId('px-detail').textContent='Select or focus a point to inspect its values.';
+    svg.replaceChildren();
+    const map=view==='map', X=map?'x_m':view,Y=map?'y_m':'obesity';
+    let [xmin,xmax]=extent(X),[ymin,ymax]=extent(Y);if(!map){xmin=0;ymin=0;ymax=Math.max(45,ymax);}
+    let sx=scale(xmin,xmax,62,615),sy=scale(ymin,ymax,380,24);
+    if(map){const ratio=Math.min(553/(xmax-xmin||1),356/(ymax-ymin||1));sx=v=>62+(553-(xmax-xmin)*ratio)/2+(v-xmin)*ratio;sy=v=>24+(356-(ymax-ymin)*ratio)/2+(ymax-v)*ratio;}
+    for(let i=0;i<=5;i++){const a=xmin+(xmax-xmin)*i/5,c=ymin+(ymax-ymin)*i/5;
+      if(!map){svg.append(el('line',{x1:sx(a),x2:sx(a),y1:24,y2:380,stroke:'#dbe2e7'}));svg.append(el('text',{x:sx(a),y:397,'text-anchor':'middle','font-size':11,fill:'#425466'},a.toFixed(0)));svg.append(el('line',{x1:62,x2:615,y1:sy(c),y2:sy(c),stroke:'#dbe2e7'}));svg.append(el('text',{x:54,y:sy(c)+4,'text-anchor':'end','font-size':11,fill:'#425466'},c.toFixed(0)));}}
+    svg.append(el('text',{x:338,y:418,'text-anchor':'middle','font-size':13,fill:'#34495e'},map?'UTM 18N • relative geographic position':view==='distance_m'?'Distance to nearest park (m)':'Tract park area (%)'));
+    if(!map)svg.append(el('text',{transform:'translate(15 202) rotate(-90)','text-anchor':'middle','font-size':13,fill:'#34495e'},'Modeled obesity (%)'));
+    if(!n)svg.append(el('text',{x:320,y:200,'text-anchor':'middle',fill:'#34495e'},'No tracts match these filters.'));
+    for(const d of selected){const msg=`${d.year} • ${d.borough} • GEOID ${d.geoid} • Obesity ${(+d.obesity).toFixed(1)}% • Park area ${(+d.park_share).toFixed(2)}% • Distance ${(+d.distance_m).toFixed(0)} m • Density ${(+d.density).toFixed(0)}/km²`;
+      const point=el('circle',{cx:sx(+d[X]),cy:sy(+d[Y]),r:map?3:3.3,fill:color(+d.obesity),opacity:.68,tabindex:0,'aria-label':msg});point.append(el('title',{},msg));for(const event of ['mouseenter','focus','click'])point.addEventListener(event,()=>{byId('px-detail').textContent=msg;});svg.append(point);}
+  }
+  for(const id of ['px-year','px-boro','px-view','px-max','px-share','px-density'])byId(id).addEventListener('input',update);
+  byId('px-reset').addEventListener('click',()=>{byId('px-year').value='2019';byId('px-boro').value='all';byId('px-view').value='map';byId('px-max').value=Math.ceil(extent('distance_m')[1]/50)*50;byId('px-share').value='0';byId('px-density').value='0';update();});
+  byId('px-export').addEventListener('click',()=>{const quote=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const csv=[fields.join(','),...selected.map(d=>fields.map(k=>quote(d[k])).join(','))].join('\r\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='nyc_green_space_selected_tracts.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
+  byId('px-max').value=Math.ceil(extent('distance_m')[1]/50)*50;update();
+})();
+</script>
+```
+
+# Statistical approach
+
+I first estimate separate unadjusted linear regressions for each exposure and year, then adjust for median household income, median gross rent, population density and borough indicators. In the adjusted model, park share is divided by ten so its coefficient is the expected percentage-point obesity difference for a ten-percentage-point difference in park area. Distance is divided by 100, so its coefficient represents a difference of 100 meters. The proximity coefficient compares tracts within 400 meters against those farther away. Separate exposure models avoid conflating correlated definitions of park access; the coefficients describe conditional associations, not the effect of simultaneously changing all park attributes.
+
+Borough indicators absorb average differences across the five boroughs. I use ordinary least squares with HC3 standard errors to accommodate unequal residual variances. Confidence intervals and p-values quantify regression uncertainty under the working model, not the full uncertainty of modeled PLACES outcomes or ACS estimates. For the temporal comparison, I pool both cross-sections and interact the focal exposure, controls and borough indicators with year. The exposure-by-year coefficient directly estimates the difference of slopes; comparing two individual p-values would not test that difference.
+
+I use 999 borough-year pairs bootstrap resamples and, separately, joint spatial-block resampling on common 1, 2 and 3 km grids. Resampling the same geographic blocks across years preserves local clustering and potential cross-year dependence. Moran’s I assesses whether adjusted residuals exhibit spatial structure against a permutation reference. The proximity cutoffs, density rules and reliability-restricted models test robustness, not causation.
+
+
+# Results and interpretation
+
+## Park area
+
+The original slides showed weak raw correlations and small adjusted associations: a ten-percentage-point increase in park share corresponded to −0.11 percentage points in modeled obesity in 2019 and +0.09 in 2023. Neither coefficient was statistically significant, and the reported comparison p-value was 0.120. The earlier reconstruction likewise produced small adjusted coefficients (+0.03 and +0.39 points) with intervals spanning zero; its interaction p-value was about 0.22. Both versions therefore provide no clear statistical evidence that greater tract park coverage corresponds to lower obesity after adjustment, or that the relationship changed between periods. The wider interpretation is not that parks are useless, but that area alone is insufficient to explain differences in modeled prevalence across the dense sample.
+
+## Distance and the 400-meter threshold
+
+The original presentation found that tracts within 400 meters of a park had modeled obesity 1.24 points higher in 2019 and 0.98 points higher in 2023. Every additional 100 meters from a park was associated with approximately 0.2 points lower prevalence. In the dated reconstruction, the adjusted threshold differences were +2.03 and +1.84 points; continuous distance coefficients were −0.42 and −0.46 points per 100 meters. The directions agree with the slides despite differences in magnitudes. Earlier interaction intervals included zero. The 250-meter contrast persisted, whereas the 800-meter comparison had only two and three farther-away tracts. The distance relationship attenuated in the full-city sample (−0.11 and −0.18), motivating explicit density sensitivity.
+
+Parks may be provided in neighborhoods with greater needs, or clustered in dense residential landscapes with different resources. Controls cannot eliminate differences in food access, housing, mobility, safety, park quality or use. Proximity may proxy urban organization rather than the benefits of visiting a park. These results do not justify removing parks.
+
+
+```{r}
+#| label: tbl-models
+#| tbl-cap: "Current regression estimates (percentage points), with HC3 intervals."
+raw <- filter(analysis$models, !adjusted) |> select(year, exposure, raw = estimate)
+adj <- filter(analysis$models, adjusted) |> left_join(raw, by = c("year", "exposure"))
+adj |> transmute(Year = year, Exposure = exposure_label(exposure), Raw = raw,
+                  Adjusted = estimate, `95% HC3 CI` = ci_text(lower, upper),
+                  `p-value` = p_text(p)) |>
+  gt::gt(groupname_col = "Year") |>
+  gt::fmt_number(columns = c(Raw, Adjusted), decimals = 2) |>
+  gt::tab_spanner(label = "Obesity difference (percentage points)",
+                  columns = c(Raw, Adjusted, `95% HC3 CI`)) |>
+  gt::tab_source_note("HC3 intervals account for unequal residual variances; spatial intervals follow.")
+```
+
+```{r}
+#| label: fig-effects
+#| fig-width: 8
+#| fig-height: 7
+#| fig-cap: "Adjusted estimates with robust 95% confidence intervals."
+plot_effects(analysis$models)
+```
+
+
+```{r}
+#| label: tbl-change
+#| tbl-cap: "Current 2023 minus 2019 coefficient differences, including 999 bootstrap resamples."
+changes <- analysis$interactions |> left_join(analysis$bootstrap |> select(exposure, boot_lo = lower, boot_hi = upper), by = "exposure")
+knitr::kable(changes |> transmute(Exposure = exposure_label(exposure), Difference = estimate, `95% HC3 CI` = ci_text(lower, upper), `p-value` = p_text(p), `Bootstrap 95% CI` = ci_text(boot_lo, boot_hi)), digits = 2)
+```
+
+
+```{r}
+#| label: tbl-threshold
+#| tbl-cap: "Proximity threshold sensitivity (current R run); small far groups require caution."
+knitr::kable(analysis$thresholds |> transmute(Year = year, `Cutoff (m)` = cutoff_m, Near = near_n, Far = far_n, Adjusted = estimate, `95% HC3 CI` = ci_text(lower, upper)), digits = 2)
+```
+
+
+```{r}
+#| label: tbl-density
+#| tbl-cap: "Density-selection sensitivity (current R run)."
+knitr::kable(analysis$sensitivity |> select(sample, year, n, exposure, estimate) |> pivot_wider(names_from = exposure, values_from = estimate) |> select(sample, year, n, park10, dist100, near400), digits = 2, col.names = c("Sample", "Year", "n", "Park area pp", "Distance pp", "Near 400 m pp"))
+```
+
+## Interpretation of the current R run
+
+The live analysis uses `r paste(analysis$descriptive$n, collapse = " and ")` dense tracts, respectively. Its average obesity prevalence is `r paste(sprintf("%.2f%%", analysis$descriptive$obesity), collapse = " and ")`. The summaries below come from the current models. An interval spanning zero indicates uncertainty, not proof that an association is absent.
+
+```{r}
+#| label: live-interpretation
+#| results: asis
+for (v in exposures) {
+  m <- adj[adj$exposure == v, ]
+  ch <- changes[changes$exposure == v, ]
+  cat(sprintf("**%s.** Adjusted estimates: %s pp (2019) and %s pp (2023). The year difference is %s pp (95%% HC3 CI %s; p = %s). %s\n\n",
+      exposure_label(v), sprintf("%+.2f", m$estimate[1]), sprintf("%+.2f", m$estimate[2]),
+      sprintf("%+.2f", ch$estimate), ci_text(ch$lower, ch$upper), p_text(ch$p),
+      if (!is.finite(ch$lower) || !is.finite(ch$upper)) "The change interval is unavailable." else
+      if (ch$lower <= 0 && ch$upper >= 0) "The interval includes zero; there is no clear evidence of a change." else "The interval excludes zero under this model; the difference warrants further investigation."))
+}
+```
+
+## Spatial dependence and robustness
+
+Residual spatial structure can make independent-tract intervals too narrow. The table compares 2 km block intervals with alternative grid sizes; a change is more credible if its interval excludes zero across plausible choices. An insufficient number of valid resamples is reported as missing rather than forced into a numerical conclusion.
+
+```{r}
+#| label: tbl-spatial
+#| tbl-cap: "Spatial-block bootstrap: 2019 and 2023 adjusted slopes and their differences."
+knitr::kable(analysis$spatial |> filter(block_m == 2000) |>
+  transmute(Exposure = exposure_label(exposure), Contrast = contrast,
+            Blocks = blocks, Valid = valid, `95% block CI` = ci_text(lower, upper)))
+```
+
+```{r}
+#| label: tbl-grid
+#| tbl-cap: "Sensitivity of year-change intervals to block size."
+knitr::kable(analysis$spatial |> filter(contrast == "2023 minus 2019") |>
+  transmute(Exposure = exposure_label(exposure), `Block (km)` = block_m / 1000,
+            Blocks = blocks, Valid = valid, `95% block CI` = ci_text(lower, upper)))
+```
+
+```{r}
+#| label: tbl-moran
+#| tbl-cap: "Residual Moran's I and permutation p-values (eight nearest neighbors)."
+knitr::kable(analysis$moran |> transmute(Year = year, Exposure = exposure_label(exposure),
+  `Moran I` = moran_I, `Null expectation` = expected_I, `p-value` = p_text(p)), digits = 3)
+```
+
+```{r}
+#| label: spatial-interpretation
+#| results: asis
+for (v in exposures) {
+  m <- filter(analysis$spatial, exposure == v, contrast == "2023 minus 2019")
+  robust <- all(is.finite(m$lower), is.finite(m$upper))
+  finding <- if (!robust) "Some grid intervals could not be estimated reliably." else
+    if (all(m$lower > 0)) "All grid intervals indicate a positive coefficient change." else
+    if (all(m$upper < 0)) "All grid intervals indicate a negative coefficient change." else
+    "The evidence does not establish a nonzero change consistently across grid sizes."
+  cat(sprintf("**%s:** %s\n\n", exposure_label(v), finding))
+}
+```
+
+```{r}
+#| label: tbl-reliable
+#| tbl-cap: "Adjusted associations after excluding tracts with large or missing income/rent margins of error."
+knitr::kable(analysis$quality_models |> transmute(Year = year, Exposure = exposure_label(exposure),
+  n, Estimate = estimate, `95% HC3 CI` = ci_text(lower, upper)), digits = 2)
+```
+
+```{r}
+#| label: tbl-selection
+#| tbl-cap: "Borough-specific record retention and linked obesity prevalence."
+knitr::kable(analysis$selection |> transmute(Year = year, Borough = borough, Boundaries = boundaries,
+  Linked = linked, Complete = complete, `Complete / linked (%)` = 100 * complete / pmax(linked, 1),
+  `Linked obesity (%)` = observed_obesity), digits = 1)
+```
+
+# Limitations and a stronger design
+
+Several limitations prevent causal interpretation. First, ecological data cannot establish whether individuals who live close to parks visit them more frequently or have different health outcomes. Second, the PLACES outcome is already modeled using survey and demographic information, making it inappropriate to treat tract estimates as independently measured diagnoses. Third, neighboring tracts may have correlated residuals. Block resampling improves on independent-tract inference but depends on the grid and cannot capture all dependence, including uncertainty already built into PLACES estimates.
+
+Changing tract geography, relative sample membership, current park inventory and overlapping ACS periods further complicate interpretation. Acquisition dates do not capture opening hours, entrances, temporary closures, renovations, park quality or properties removed from the current inventory. Straight-line distance ignores barriers such as highways and waterways. Missing socioeconomic values could be concentrated in unusual tracts, so a complete-case result need not represent all NYC neighborhoods. Finally, the pandemic was not randomly assigned. A year interaction is descriptive and is not a difference-in-differences estimator of a pandemic or park intervention effect.
+
+A stronger follow-up would identify actual park openings or substantial renovations and create a common geographic framework across several years. An event-study or difference-in-differences design could compare neighborhoods near plausibly exogenous openings with carefully matched neighborhoods without openings, assess pre-intervention trends and use spatially robust inference. Walking-network distances and park entrance data would better represent access; park visits or individual longitudinal health measures would provide a more direct link to behavior. Such work would require establishing the timing and comparability of treated and comparison areas before interpreting changes causally.
+
+# Conclusion
+
+My specific question contributes the built-environment perspective to the group's broader investigation of adult obesity. In the original presentation and dated reconstruction, the two measures of park accessibility yielded distinct results: park share has no clearly detectable conditional relationship, while greater centroid distance is associated with lower modeled obesity in the dense samples. The dated analyses did not show a clear change in association from 2019 to 2023, even though mean modeled prevalence declined. Environmental, socioeconomic and behavioral drivers should be studied jointly. The findings motivate more precise measures of access and stronger longitudinal research rather than a policy recommendation based on proximity alone.
+
+# Mini-Project Connections
+
+The final project builds on skills developed throughout STA 9750. The first three mini-projects connect directly to this analysis through their course topics and analytical methods.
+
+| Mini-Project | Skills connected to this final project |
+|:--|:--|
+| [MP01 – Netflix Viewing Data](mp01.html) | Cleaning, grouping, summarizing and presenting real-world data with `dplyr` and `gt`; the same workflow supports tract-level obesity comparisons. |
+| [MP02 – Greenest Transit](mp02.html) | Combining federal datasets, validating joins, constructing comparable indicators and communicating environmental results. Here, these methods connect CDC health data, ACS estimates and park geometry. |
+| [MP03 – Where My People At?](mp03.html) | Census and NYC spatial data, geographic joins, mapping and place-based interpretation; these underpin tract matching, park intersections and distance measures. |
+
+Together, these projects illustrate the progression from data preparation to multi-source integration and spatial inference. The [course mini-project descriptions](https://michael-weylandt.com/STA9750/miniprojects.html) document the assignment topics.
+
+# Sources and references
+
+- CDC. [PLACES census tract data, 2021 release](https://data.cdc.gov/d/373s-ayzu) (2019 BRFSS); [2025 release](https://data.cdc.gov/d/cwsq-ngmh) (2023 BRFSS). [PLACES methods](https://www.cdc.gov/places/).
+- NYC Department of City Planning. [2010 census tracts](https://data.cityofnewyork.us/d/bmjq-373p); [2020 census tracts](https://data.cityofnewyork.us/d/63ge-mke6).
+- NYC Department of Parks and Recreation. [Parks Properties](https://data.cityofnewyork.us/d/enfh-gkve).
+- U.S. Census Bureau. [2019 ACS 5-year prototype summary files](https://www2.census.gov/programs-surveys/acs/summary_file/2019/prototype/5YRData/); [2023 ACS 5-year table-based summary files](https://www2.census.gov/programs-surveys/acs/summary_file/2023/table-based-SF/data/5YRData/). B01003, B19013, B25064.
+- Black, J. L., Macinko, J., Dixon, L. B., & Fryer, G. E., Jr. (2010). Neighborhoods and obesity in New York City. *Health & Place, 16*(3), 489–499. [DOI](https://doi.org/10.1016/j.healthplace.2009.12.007).
+- Stark, J. H., et al. (2014). The impact of neighborhood park access and quality on body mass index among adults in New York City. *Preventive Medicine, 64*, 63–68. [DOI](https://doi.org/10.1016/j.ypmed.2014.03.026).
+- Luo, Y. N., et al. (2020). Greenspace with overweight and obesity: A systematic review and meta-analysis of epidemiological studies up to 2020. *Obesity Reviews, 21*(11). [DOI](https://doi.org/10.1111/obr.13078).
+- Lopez, B., et al. (2021). Who benefits from urban green spaces during times of crisis? Perception and use of urban green spaces in New York City during the COVID-19 pandemic. *Urban Forestry & Urban Greening, 65*. [DOI](https://doi.org/10.1016/j.ufug.2021.127354).
+- Sun, M., Wu, C.-Y., Stepanovic, D., Lin, K., & Cheng, W.-L. (2026). *Beyond the Scale* [STA 9750 group presentation], slides 13–17 and data sources.
+
+# Reproducibility and session information
+
+This document runs the complete R acquisition, geometry, modeling and visualization pipeline in its first executable code section. Downloaded or supplied raw inputs are cached in `green_space_data/cache/`; generated tables and graphics are exported to `green_space_results/`. The original slide estimates are retained as a comparison and are not represented as newly computed results. The report may be regenerated with `quarto render individual_report.qmd` from the course project. If a data provider changes its release, the live tables and charts may differ from the dated results; use the live interpretation when evaluating the rerun. The code and session details document the computational environment.
+
+```{r}
+#| label: session-info
+sessionInfo()
+```
+
+```{r}
+#| label: tbl-provenance
+#| tbl-cap: "Source cache sizes and checksums for exact input identification."
+knitr::kable(analysis$provenance)
+```
