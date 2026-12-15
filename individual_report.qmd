@@ -40,8 +40,6 @@ Black et al. (2010) document neighborhood differences in NYC obesity; Stark et a
 #| label: setup-analysis
 #| code-fold: true
 #| results: hide
-# STA 9750 | Beyond the Scale | Damir Stepanovic
-# Render from the course project: quarto render individual_report.qmd
 # All acquisition, processing and analysis functions are defined in this report.
 packages <- c("sf", "dplyr", "tidyr", "readr", "purrr", "stringr",
               "ggplot2", "scales", "httr2", "jsonlite", "sandwich",
@@ -764,17 +762,7 @@ A stronger follow-up would identify actual park openings or substantial renovati
 
 My specific question contributes the built-environment perspective to the group's broader investigation of adult obesity. In the original presentation and dated reconstruction, the two measures of park accessibility yielded distinct results: park share has no clearly detectable conditional relationship, while greater centroid distance is associated with lower modeled obesity in the dense samples. The dated analyses did not show a clear change in association from 2019 to 2023, even though mean modeled prevalence declined. Environmental, socioeconomic and behavioral drivers should be studied jointly. The findings motivate more precise measures of access and stronger longitudinal research rather than a policy recommendation based on proximity alone.
 
-# Mini-Project Connections
 
-The final project builds on skills developed throughout STA 9750. The first three mini-projects connect directly to this analysis through their course topics and analytical methods.
-
-| Mini-Project | Skills connected to this final project |
-|:--|:--|
-| [MP01 – Netflix Viewing Data](mp01.html) | Cleaning, grouping, summarizing and presenting real-world data with `dplyr` and `gt`; the same workflow supports tract-level obesity comparisons. |
-| [MP02 – Greenest Transit](mp02.html) | Combining federal datasets, validating joins, constructing comparable indicators and communicating environmental results. Here, these methods connect CDC health data, ACS estimates and park geometry. |
-| [MP03 – Where My People At?](mp03.html) | Census and NYC spatial data, geographic joins, mapping and place-based interpretation; these underpin tract matching, park intersections and distance measures. |
-
-Together, these projects illustrate the progression from data preparation to multi-source integration and spatial inference. The [course mini-project descriptions](https://michael-weylandt.com/STA9750/miniprojects.html) document the assignment topics.
 
 # Sources and references
 
@@ -802,3 +790,12 @@ sessionInfo()
 #| tbl-cap: "Source cache sizes and checksums for exact input identification."
 knitr::kable(analysis$provenance)
 ```
+
+
+::: {.callout-note title="AI Usage Statement" collapse="true"}
+
+- ChatGPT: Created the original code template.
+- Claude (code review): Found errors in the code.
+- Claude (code writing): Helped revise the R code.
+
+:::
