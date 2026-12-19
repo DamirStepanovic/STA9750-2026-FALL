@@ -28,7 +28,7 @@ execute:
 
 # Research question and motivation
 
-The group project **Beyond the Scale** investigates how health, behavioral, built environment, and sociodemographic drivers of adult obesity in New York City evolved from the pre-pandemic to the post-pandemic era. My individual contribution addresses the built environment. Specifically, ** does neighborhood green space accessibility, measured by the percentage of park area and distance to the nearest park, correspond to lower adult obesity prevalence in high-density NYC neighborhoods, and did this relationship change after the pandemic?** 
+The group project **Beyond the Scale** investigates how health, behavioral, built environment, and sociodemographic drivers of adult obesity in New York City evolved from the pre-pandemic to the post-pandemic era. My individual contribution addresses the built environment. Specifically, **does neighborhood green space accessibility, measured by the percentage of park area and distance to the nearest park, correspond to lower adult obesity prevalence in high-density NYC neighborhoods, and did this relationship change after the pandemic?** 
 
 Parks provide opportunities for exercise and social interaction in dense neighborhoods with limited private outdoor space. Pandemic restrictions potentially altered their importance, making accessibility relevant to planning and public health. Availability does not guarantee activity.
 
